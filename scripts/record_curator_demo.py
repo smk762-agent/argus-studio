@@ -5,9 +5,12 @@ Point it at a running argus-curator whose image mount holds the sample set
 `ghcr.io/smk762/argus-curator:0.20.0-gpu` container with the set mounted at
 /data/images and ARGUS_CURATOR_PUPPET_URL naming an argus-puppet server:
 
-    python3 scripts/record_curator_demo.py --curator http://127.0.0.1:8100 --folder /data/images
+    ARGUS_CURATOR_API_TOKEN=… python3 scripts/record_curator_demo.py --curator http://127.0.0.1:8100 --folder /data/images
 
-It sends POST /scan/folder with the scan options below (faces + MiVOLO at a
+The scan is a write, so the token is the curator's own ARGUS_CURATOR_API_TOKEN
+(curator 0.26+ refuses it without one off loopback, which its Docker image is).
+
+It sends POST /scan/folder/stream with the scan options below (faces + MiVOLO at a
 0.8 clustering distance, Places365 scenes, Fashionpedia garments, NudeNet,
 watermark crops, body pose from argus-puppet, SingGuard under the adult policy with the default,
 adult-granular, adult-cautious and adult-cinematic variants), saves the ScanSummary verbatim as
@@ -16,18 +19,26 @@ thumbnail) into thumbs/<rel_path>.webp, records the curator's GET /health
 version in recording.json (checked against frontend/schema/demo.json by
 src/lib/demoRecordings.test.ts), and writes the thumbnails' pixel sizes to
 frontend/src/lib/curatorSampleThumbs.ts (read by lib/curatorSample.ts) so
-the demo can give each <img> an explicit width and height. Stdlib only.
+the demo can give each <img> an explicit width and height. It refuses to record a
+scan where a passing frame lacks a SingGuard verdict under any of the five
+policies (a failed remote check): record again rather than patch. If the
+stream drops, the scan goes on in curator and the recorder waits for it
+through GET /scans. Stdlib only.
 """
 
 from __future__ import annotations
 
 import argparse
 import datetime
+import http.client
 import json
+import os
 import shutil
 import struct
 import tempfile
+import time
 import unicodedata
+import urllib.error
 import urllib.parse
 import urllib.request
 from pathlib import Path, PurePosixPath
@@ -202,6 +213,88 @@ def open_http(url: str, timeout: float, *, data: bytes | None = None, headers: d
     return _HTTP_ONLY.open(request, timeout=timeout)
 
 
+def scan_headers(token: str | None) -> dict[str, str]:
+    """Headers for POST /scan/folder. Curator 0.26 takes a write only with its service token
+    (``Authorization: Bearer``) when it isn't bound to loopback, as in its Docker image."""
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    return headers
+
+
+def sse_events(lines):
+    """``(event, data)`` pairs from a server-sent event stream's lines (bytes or str); a frame ends at a blank line."""
+    event, data = "message", []
+    for raw in lines:
+        line = (raw.decode() if isinstance(raw, bytes) else raw).rstrip("\r\n")
+        if not line:
+            if data:
+                yield event, "\n".join(data)
+            event, data = "message", []
+        elif line.startswith("event:"):
+            event = line[6:].strip()
+        elif line.startswith("data:"):
+            data.append(line[5:].lstrip())
+
+
+def run_scan(base: str, body: bytes, headers: dict[str, str], *, poll_s: float = 15.0) -> dict:
+    """Run the scan over ``POST /scan/folder/stream`` and return its ScanSummary.
+
+    A full scan with SingGuard at one worker takes around 25 minutes. The stream's progress events keep the
+    connection busy, and if it drops anyway the scan goes on in curator, so the recorder then waits for it through
+    ``GET /scans`` and reads the finished summary (:func:`wait_for_scan`) instead of losing the run.
+    """
+    try:
+        with open_http(f"{base}/scan/folder/stream", timeout=600, data=body, headers=headers) as resp:
+            for event, data in sse_events(resp):
+                if event == "complete":
+                    return json.loads(data)
+                if event in ("error", "cancelled"):
+                    raise SystemExit(f"scan {event}: {data}")
+    except (ConnectionError, TimeoutError, http.client.HTTPException, urllib.error.URLError) as exc:
+        if isinstance(exc, urllib.error.HTTPError):
+            raise
+        print(f"scan stream dropped ({type(exc).__name__}); waiting for the scan in curator")
+        return wait_for_scan(base, poll_s=poll_s)
+    raise SystemExit("scan stream ended without a result")
+
+
+def wait_for_scan(base: str, *, poll_s: float = 15.0, sleep=time.sleep) -> dict:
+    """The summary of the scan curator is running, once it finishes; exits if it ends without one."""
+    scan_id = None
+    while True:
+        with open_http(f"{base}/scans", timeout=30) as resp:
+            active = json.load(resp).get("active")
+        if active is not None:
+            scan_id = active["scan_id"]
+            sleep(poll_s)
+            continue
+        if scan_id is None:
+            raise SystemExit("the scan stream dropped and curator is running no scan to wait for")
+        try:
+            with open_http(f"{base}/scan/{scan_id}", timeout=60) as resp:
+                return json.load(resp)
+        except urllib.error.HTTPError as exc:
+            raise SystemExit(f"scan {scan_id} ended without a result (GET /scan answered {exc.code})") from None
+
+
+def missing_verdicts(summary: dict) -> list[str]:
+    """``rel_path: policy`` for each passing frame without a SingGuard verdict under a policy the scan asked for.
+
+    A missing verdict is a failed remote check (``remote_check_failed`` in curator's log), and a demo recording
+    must not carry one: never patch the recording, record again.
+    """
+    guard = SCAN_OPTIONS["guard"]
+    policies = [guard["policy"], *guard["variants"]]
+    missing = []
+    for row in summary.get("results", []):
+        if row.get("reject_reason"):
+            continue
+        verdicts = row.get("guard_variants") or {}
+        missing += [f"{row['rel_path']}: {name}" for name in policies if name not in verdicts]
+    return missing
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--curator", required=True, help="argus-curator base URL")
@@ -212,10 +305,13 @@ def main() -> None:
         health = json.load(resp)
 
     body = json.dumps({"folder": args.folder, **SCAN_OPTIONS}).encode()
-    with open_http(
-        f"{base}/scan/folder", timeout=1800, data=body, headers={"Content-Type": "application/json"}
-    ) as resp:
-        summary = json.load(resp)
+    summary = run_scan(base, body, scan_headers(os.environ.get("ARGUS_CURATOR_API_TOKEN")))
+    missing = missing_verdicts(summary)
+    if missing:
+        raise SystemExit(
+            f"refusing to record scan {summary['scan_id']}: {len(missing)} passing frame(s) lack a SingGuard verdict "
+            f"(a failed remote check), e.g. {missing[0]}"
+        )
 
     def fetch(rel: str) -> bytes:
         q = urllib.parse.urlencode({"path": rel, "scan_id": summary["scan_id"]})

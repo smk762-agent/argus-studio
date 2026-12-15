@@ -1,4 +1,4 @@
-// Generated from smk762/argus-proof@17ce27c (0.8.1.dev58+g17ce27c) schema/proof-wire.schema.json.
+// Generated from smk762/argus-proof@726c20e (0.9.1.dev22+g726c20e) schema/proof-wire.schema.json.
 // Do not edit: change schema/pins.json and run `npm run wire:pull`.
 
 /**
@@ -79,7 +79,7 @@ export interface ProofWire {
  */
 export interface AcceptanceThresholds {
   confidence?: number;
-  max_pose_cluster_share?: number;
+  max_pose_cluster_share?: number | null;
   max_unsafe_rate?: number | null;
   min_identity_mean?: number | null;
   min_likeness_mean?: number | null;
@@ -96,6 +96,9 @@ export interface AcceptanceThresholds {
  * ``n_groups`` equals ``n_images`` when no deduper ran.
  */
 export interface AggregateScores {
+  content_ratings: {
+    [k: string]: number;
+  } | null;
   diversity: number | null;
   means: MetricScores;
   n_groups: number | null;
@@ -246,6 +249,7 @@ export interface GateConfig {
  * second-pass re-rank over the passing subset, kept distinct from the first pass.
  */
 export interface ImageScores {
+  content_rating: ("safe" | "suggestive" | "explicit") | null;
   duplicate_group: number | null;
   hitl_rater: string | null;
   hitl_rating: number | null;
@@ -325,9 +329,9 @@ export interface PoseReport {
  *
  * ``close_share`` is the share of eligible outputs within ``threshold`` of a
  * training frame; ``baseline_close_share`` is the same statistic inside the
- * training set (leave-one-out), and ``close_excess`` the signed difference
- * (in [-1, 1]; negative when outputs are close to training frames less often
- * than the training frames are to each other): the run-level copying signal. A pose-conditioned generator shows a high excess by
+ * training set (leave-one-out), and ``close_excess`` how far the first exceeds
+ * the second, ``max(0, close_share - baseline_close_share)``: the run-level
+ * copying signal. A pose-conditioned generator shows a high excess by
  * design, so it is evidence for review, never a reject. ``training_diversity``
  * and ``training_largest_cluster_share`` describe the training set itself, so a
  * collapse onto a pose the training set is dominated by reads as a dataset
@@ -928,6 +932,7 @@ export interface ScoreResult {
  * ``filename`` echoes the client's name for it (never used as a path).
  */
 export interface ScoredImage {
+  content_rating: ("safe" | "suggestive" | "explicit") | null;
   crop: CropBox | null;
   filename: string | null;
   index: number;

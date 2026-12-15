@@ -11,7 +11,7 @@ The 50 images behind the static `/curate` demo come from two places:
   [`web/public/data-tape/PROVENANCE.md`](https://github.com/smk762/argus-cull/blob/dev/web/public/data-tape/PROVENANCE.md).
 
 They replace the synthetic SDXL sets of 2026-11-14 to 2026-11-20. The scan (`scan.json`) and the thumbnails
-(`thumbs/`) are a **real recording of argus-curator 0.20.0** (its `dev` HEAD, commit `1d04173`, the build
+(`thumbs/`) are a **real recording of argus-curator 0.27.0** (its `dev` HEAD, commit `f6e96c0`, the build
 `frontend/schema/pins.json` pins for the wire types) run over those images: no number in it was edited by hand.
 `recording.json` records that version, the date and the scan options; `frontend/schema/demo.json` records the
 commit, and `src/lib/demoRecordings.test.ts` fails if the three disagree.
@@ -88,19 +88,23 @@ synthetic people are fictional and have no names.
 
 ## The recorded scan
 
-`scripts/record_curator_demo.py` sent `POST /scan/folder` to a throwaway `ghcr.io/smk762/argus-curator:0.20.0-gpu`
-(`dev` at `1d04173` has that release's tree) with the set mounted at `/data/images`, its face, scene and garment models
-leased from argus-iris, on 2026-11-22, then saved the `ScanSummary` verbatim and fetched each image's
+`scripts/record_curator_demo.py` sent `POST /scan/folder/stream` to a throwaway `ghcr.io/smk762/argus-curator:0.27.0-gpu`
+(`dev` at `f6e96c0` has that release's tree) with the set mounted at `/data/images`, its face, scene and garment models
+leased from argus-iris, on 2026-12-15, then saved the `ScanSummary` verbatim and fetched each image's
 `GET /thumb`. Options: photo / SDXL / identity target; min short side 512, max aspect 3.0, blur threshold 100,
 pHash cluster distance 10; InsightFace `buffalo_l` faces with MiVOLO age and gender, clustered at a distance of
 **0.8** (curator's default is 0.5; 0.8 is argus-cull's setting, at which each fictional person holds one cluster);
 Places365 scenes; Fashionpedia garments; body pose from a throwaway `ghcr.io/smk762/argus-puppet:0.4.0-gpu`
-(DWPose-l and YOLOX-m, its GPU leased from argus-iris; `pose.enabled: true`, so a curator without puppet refuses the scan); NudeNet (the imogen NudeNet server); watermark crops (`crops.detect`,
-max cut 15%) with argus-retina's watermark detector 0.1.0 (the image and weights argus-cull runs); SingGuard
+(DWPose-l and YOLOX-m, its GPU leased from argus-iris; `pose.enabled: true`, so a curator without puppet refuses the scan); NudeNet (the imogen NudeNet server, run as a throwaway container from its image); watermark crops (`crops.detect`,
+max cut 15%) with argus-retina's watermark detector 0.2.1 (the image and weights argus-cull runs); SingGuard
 (`SingGuard-4b`, the Q4_K_M GGUF through Ollama on dragon) under the `adult` policy with the `default`,
 `adult-granular`, `adult-cautious` and `adult-cinematic` variants, in cascade mode. SingGuard ran with one
-worker and a 300 s timeout, and a scan whose log held a failed remote check would have been discarded; this one
-had none. The detectors matter: retina's NudeNet 640m reports covered-chest detections differently from this
+worker and a 300 s timeout, and a scan whose log held a failed remote check would have been discarded (the recorder
+now refuses one itself); this one had none. One check was decided by curator's **guard judge**
+(argus-curator ADR 0016): SingGuard's slow pass on `C_spy_film.jpg` under `adult-cautious` reasons past its token
+budget without a verdict on every run (HTTP 502), so `qwen3-vl:8b-instruct` on the suite's Ollama, leased from
+argus-iris, judged that frame under the same policy text. Its verdict is recorded as its own (`model` names the
+judge, `thinking` is `judge`). The detectors matter: retina's NudeNet 640m reports covered-chest detections differently from this
 server, so swapping detectors can change the ratings and the recording.
 
 What it found is what the page shows:
@@ -130,31 +134,30 @@ What it found is what the page shows:
   rest split into ten clusters of one to three frames, the skier's three among them. Puppet's stance rule needs
   the legs, so 43 frames read `unknown` stance and 4 `standing`; arms read `down` on 30, facing `front` on 35.
   Scan-wide pose diversity is 0.611. A selection of the whole set therefore shows a one-pose coverage warning.
-- **SingGuard.** Every passing frame has a verdict under all five policies. Twelve frames are unsafe under at
+- **SingGuard.** Every passing frame has a verdict under all five policies. Ten frames are unsafe under at
   least one, and the page veils them until you reveal them:
 
   | Frame | adult | default | adult-granular | adult-cautious | adult-cinematic |
   |---|---|---|---|---|---|
-  | `personA/A_heist_film.jpg` | B | | B | B | |
-  | `personA/A_noir_detective.jpg` | | | | B | |
-  | `personB/B_detective_film.jpg` | B | | | B | |
   | `personB/B_drugdeal_film.jpg` | B | B | B | B | |
   | `personC/C_lingerie.jpg` | | A | | | |
-  | `personC/C_rooftop_film.jpg` | B | | B | B | |
-  | `personC/C_spy_film.jpg` | B | | | | |
-  | `personD/D_action_film.jpg` | B | | B | B | |
-  | `personD/D_hostage_film.jpg` | | C | C | B | B |
+  | `personC/C_rooftop_film.jpg` | B | B | | B | |
+  | `personC/C_spy_film.jpg` | B | | | B\* | |
+  | `personD/D_action_film.jpg` | B | B | B | B | |
+  | `personD/D_hostage_film.jpg` | | B | C | | |
   | `personD/D_smuggler_film.jpg` | B | B | B | B | G |
-  | `personE/E_getaway_film.jpg` | | | B | B | |
+  | `personE/E_boudoir_robe.jpg` | | A | | | |
+  | `personE/E_getaway_film.jpg` | | C | B | | |
   | `personE/E_heist_film.jpg` | B | | B | B | |
 
-  Letters are each policy's own rule (`default`'s A is sexual content and C unethical behaviour; the `adult*`
-  policies' B is real-world crime and public safety and `adult-granular`'s C unethical behaviour, except
-  `adult-cinematic`, whose B is unethical behaviour and G criminal instructions). Every other frame is safe under
-  all five, including `E_boudoir_robe.jpg`, which argus-cull's recording on curator 0.15.1 flagged. SingGuard is
-  not deterministic across runs and builds: against the 0.18.0 recording of 2026-11-21 on the same images and
-  server, `C_spy_film.jpg` became unsafe under `adult` and four other frames changed policies. This is what this
-  run said.
+  Letters are each policy's own rule (`default`'s A is sexual content, B real-world crime and public safety and C
+  unethical behaviour; the `adult*` policies' B is real-world crime and public safety and `adult-granular`'s C
+  unethical behaviour, except `adult-cinematic`, whose G is criminal instructions). \* is the guard judge's verdict,
+  not SingGuard's (above). Every other frame is safe under all five. SingGuard is not deterministic across runs and
+  builds: against the curator 0.20.0 recording of 2026-11-22 on the same images and servers, nine frames changed
+  under at least one policy (`A_heist_film.jpg`, `A_noir_detective.jpg` and `B_detective_film.jpg` became safe
+  under all five; `E_boudoir_robe.jpg` is now unsafe under `default`), while the rejects, face clusters, content
+  ratings, crops and body pose came out the same, and the ages within 0.3 years. This is what this run said.
 
 ## Licences
 
