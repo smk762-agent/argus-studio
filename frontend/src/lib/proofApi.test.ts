@@ -35,6 +35,7 @@ function image(id: string, overrides: Partial<ImageScores> = {}): ImageScores {
     passed: null,
     duplicate_group: null,
     refinement: null,
+    content_rating: null,
     ...overrides,
   };
 }
@@ -51,6 +52,7 @@ function report(images: ImageScores[]): EvalReport {
       n_groups: null,
       n_needs_hitl: 0,
       diversity: null,
+      content_ratings: null,
     },
     scorers: [],
     verdict: { passed: false, pending: false, reasons: [] },

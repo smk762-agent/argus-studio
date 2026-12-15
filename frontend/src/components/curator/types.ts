@@ -39,8 +39,11 @@ import type { Filled, Sparse } from "@/lib/wire";
  * on the profile, always `image` (2.5), the consent record's hashes and the
  * image's `provenance` on a consented face set (2.6), and the primary person's
  * `pose_labels` and `pose_cluster` (2.7).
+ *
+ * 2.8 (curator 0.26) takes argus-cortex 0.16's `Provenance`: an optional
+ * `lookalike` check and the derived `demo_ready`. Additive.
  */
-export const MANIFEST_VERSION = "2.7";
+export const MANIFEST_VERSION = "2.8";
 
 /**
  * The suite's shared training-target profile for an image dataset: curator's

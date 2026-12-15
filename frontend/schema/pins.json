@@ -2,39 +2,39 @@
   "cortex": {
     "repo": "smk762/argus-cortex",
     "branch": "dev",
-    "commit": "437e631a41c421a8393446dc4cf6dc1c10ed57ed",
-    "version": "0.18.2.dev10+g437e631",
+    "commit": "a321cf733f601a25f68d0a70b38bac6f084346fc",
+    "version": "0.22.1.dev3+ga321cf7",
     "path": "taxonomy-schema.json",
     "sha256": "b3e710dd87e6bc07272e13302136b89f6b21b03422641629d8264a6646dfe630"
   },
   "curator": {
     "repo": "smk762/argus-curator",
     "branch": "dev",
-    "commit": "1d04173c6e8a1a30bdf4e0991c3aa87ce50e17b9",
-    "version": "0.20.0",
-    "sha256": "9ed682727695367d704a6c21f2403903fa83d9a2033f7d0280eed1086bbb704f"
+    "commit": "f6e96c088287f066b2ded144cc7d5c8b6651ae90",
+    "version": "0.27.0",
+    "sha256": "2a8977dc8e5de68f3f8eb2d54e1fb8defd3318ee3ede602d7aeae94469224b25"
   },
   "forge": {
     "repo": "smk762/argus-forge",
     "branch": "dev",
-    "commit": "d91321dcd4498050cd982ec2be63ff6ad80b449a",
-    "version": "0.3.1.dev35+gd91321d",
+    "commit": "2a942e8f0e97d1589373c9bb67de65abb1d0e445",
+    "version": "0.3.1.dev82+g2a942e8",
     "sha256": "d83bc8063ce4b581d8fc7cebadbfd70afd369331c2a06396e45eb0566af59d2e"
   },
   "proof": {
     "repo": "smk762/argus-proof",
     "branch": "dev",
-    "commit": "17ce27c096bc6efb265f20108d4f64a37eb225e2",
-    "version": "0.8.1.dev58+g17ce27c",
-    "sha256": "373b13159a7832a4a5c9b7071f96e038a7d3a7762682ffb9210b21b103e7de98"
+    "commit": "726c20e0698cd4cca5997d55117358800aa1a13b",
+    "version": "0.9.1.dev22+g726c20e",
+    "sha256": "9c73627b7947c8992988d3ce38f0b81497ca50de9fd28c41e912564ddb51b34b"
   },
   "forge-parity": {
     "repo": "smk762/argus-forge",
     "branch": "dev",
     "kind": "fixture",
     "path": "schema/forge-parity.json",
-    "commit": "d91321dcd4498050cd982ec2be63ff6ad80b449a",
-    "version": "0.3.1.dev35+gd91321d",
+    "commit": "2a942e8f0e97d1589373c9bb67de65abb1d0e445",
+    "version": "0.3.1.dev82+g2a942e8",
     "sha256": "f56517f899f0ce669eb1ad6d064d19e5dd6b233b4f864b900c4d79e55d0485ac"
   }
 }

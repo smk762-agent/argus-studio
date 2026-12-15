@@ -1,4 +1,4 @@
-// Generated from smk762/argus-curator@1d04173 (0.20.0) schema/curator-wire.schema.json.
+// Generated from smk762/argus-curator@f6e96c0 (0.27.0) schema/curator-wire.schema.json.
 // Do not edit: change schema/pins.json and run `npm run wire:pull`.
 
 export interface CuratorWire {
@@ -27,6 +27,7 @@ export interface CuratorWire {
   GuardConfig?: GuardConfig;
   GuardResult?: GuardResult;
   ImageResult?: ImageResult;
+  LookAlike?: LookAlike;
   ManifestFace?: ManifestFace;
   ManifestRow?: ManifestRow;
   NsfwConfig?: NsfwConfig;
@@ -146,6 +147,7 @@ export interface ClipResult {
   score_breakdown: {
     [k: string]: number;
   };
+  second_voice_error: string | null;
   similar_group: number;
   snr_db: number | null;
   speaker: string | null;
@@ -545,6 +547,7 @@ export interface SpeechSelection {
   max_hours_per_accent?: number | null;
   max_hours_per_speaker?: number | null;
   min_hours_per_speaker?: number | null;
+  second_voice_max_distance?: number;
   speakers?: [string, ...string[]] | null;
 }
 /**
@@ -981,6 +984,30 @@ export interface ZeroShotResult {
   profile_fit: number | null;
 }
 /**
+ * A look-alike check for a face shown publicly (argus-mask#176): who looked, when, how, and what they found.
+ *
+ * Cleared faces may be served without one; a demo or a published recording needs one. Until this field
+ * existed the same facts lived in ``notes`` (splat-01 … splat-03).
+ */
+export interface LookAlike {
+  /**
+   * the day of the check, UTC calendar date
+   */
+  at: string;
+  /**
+   * what they found
+   */
+  found: string;
+  /**
+   * how they checked (tool, what was searched)
+   */
+  how: string;
+  /**
+   * who checked
+   */
+  who: string;
+}
+/**
  * The primary face of a manifest row (manifest 2.3).
  */
 export interface ManifestFace {
@@ -1054,17 +1081,22 @@ export interface ManifestRow {
  * - ``curated``: reserved; not cleared.
  *
  * Unknown fields are refused, so a misspelt field cannot be dropped in silence (argus-mask#64).
- * ``licence`` is read as ``license``, and the derived ``cleared`` a dumped record carries is
- * dropped and recomputed, never believed.
+ * ``licence`` is read as ``license``, and the derived ``cleared`` / ``demo_ready`` a dumped record
+ * carries are dropped and recomputed, never believed.
  */
 export interface Provenance {
   /**
    * Whether the source may be shown beyond the user's own screens: a demo, a release, anything public.
    */
   cleared: boolean;
+  /**
+   * Whether a cleared face may go in the hosted demo: needs a recorded look-alike check (argus-mask#176).
+   */
+  demo_ready: boolean;
   generator?: Generator | null;
   kind: "personal" | "stock" | "synthetic" | "consented" | "curated";
   license?: string;
+  lookalike?: LookAlike | null;
   notes?: string;
   release_sha256?: string | null;
   source: string;
@@ -1244,6 +1276,7 @@ export interface SpeechConfig {
   mos_device?: string;
   reject_language_mismatch?: boolean;
   require_transcript?: boolean;
+  second_voice?: boolean;
   silence_db?: number;
   snr_ref_db?: number;
   speaker_device?: string;
@@ -1514,16 +1547,25 @@ export interface SelectResult {
 /**
  * One image under a dry-run selection.
  *
- * ``keep_reason`` is empty when the image is in the selection. A non-empty
- * value is why ``decide_selection`` left it out — the same strings an export
- * report would write, without copying anything.
+ * ``kept`` says whether the image is in the selection; read it rather than
+ * testing ``keep_reason`` (#299). ``keep_reason`` is why ``decide_selection``
+ * left the image out — the same strings an export report would write, without
+ * copying anything — and is empty for a kept image.
  */
 export interface SelectRow {
   abs_path: string;
   consent_distance: number | null;
+  /**
+   * Why the image was left out; empty when it is kept. Despite the name, never a reason for keeping it: read `kept` for whether it is in the selection.
+   */
   keep_reason: string;
+  /**
+   * Whether the image is in the selection: the one place that reads an empty ``keep_reason`` as kept.
+   */
+  kept: boolean;
   rank: number | null;
   rel_path: string;
+  second_voice_distance: number | null;
   speaker_id: string | null;
   split: ("train" | "held_out") | null;
 }

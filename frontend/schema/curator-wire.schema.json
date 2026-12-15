@@ -381,6 +381,18 @@
           "title": "Score Breakdown",
           "type": "object"
         },
+        "second_voice_error": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Voice Error"
+        },
         "similar_group": {
           "default": 0,
           "title": "Similar Group",
@@ -584,6 +596,7 @@
         "speaker_distance",
         "speaker_mismatch",
         "speaker_error",
+        "second_voice_error",
         "language_predicted",
         "language_confidence",
         "language_label_confidence",
@@ -1709,7 +1722,7 @@
           "title": "Manifest Path"
         },
         "manifest_version": {
-          "default": "2.7",
+          "default": "2.8",
           "title": "Manifest Version",
           "type": "string"
         },
@@ -1765,7 +1778,7 @@
           "type": "integer"
         },
         "speech_manifest_version": {
-          "default": "1.0",
+          "default": "1.1",
           "title": "Speech Manifest Version",
           "type": "string"
         },
@@ -3398,6 +3411,47 @@
       "title": "ImageResult",
       "type": "object"
     },
+    "LookAlike": {
+      "additionalProperties": false,
+      "description": "A look-alike check for a face shown publicly (argus-mask#176): who looked, when, how, and what they found.\n\nCleared faces may be served without one; a demo or a published recording needs one. Until this field\nexisted the same facts lived in ``notes`` (splat-01 \u2026 splat-03).",
+      "properties": {
+        "at": {
+          "description": "the day of the check, UTC calendar date",
+          "format": "date",
+          "title": "At",
+          "type": "string"
+        },
+        "found": {
+          "description": "what they found",
+          "maxLength": 2000,
+          "minLength": 1,
+          "title": "Found",
+          "type": "string"
+        },
+        "how": {
+          "description": "how they checked (tool, what was searched)",
+          "maxLength": 500,
+          "minLength": 1,
+          "title": "How",
+          "type": "string"
+        },
+        "who": {
+          "description": "who checked",
+          "maxLength": 200,
+          "minLength": 1,
+          "title": "Who",
+          "type": "string"
+        }
+      },
+      "required": [
+        "who",
+        "at",
+        "how",
+        "found"
+      ],
+      "title": "LookAlike",
+      "type": "object"
+    },
     "ManifestFace": {
       "description": "The primary face of a manifest row (manifest 2.3).",
       "properties": {
@@ -3598,7 +3652,7 @@
           "type": "string"
         },
         "manifest_version": {
-          "default": "2.7",
+          "default": "2.8",
           "title": "Manifest Version",
           "type": "string"
         },
@@ -4181,12 +4235,18 @@
     },
     "Provenance": {
       "additionalProperties": false,
-      "description": "Where a source came from. Required wherever the suite serves or trains on a likeness.\n\n- ``personal``: the user's own use; needs only ``source``; not cleared to show or share.\n- ``stock``: a published asset under its licence. ``synthetic``: generated, with no real person\n  or owned character going in.\n- ``consented``: a real person's likeness (or an owned character) under a signed release, bound\n  by the release's sha256 (never the document) and its subject: the name as the release gives\n  it, or the opaque ref ``consent:<release_sha256>``, which names no one.\n- ``curated``: reserved; not cleared.\n\nUnknown fields are refused, so a misspelt field cannot be dropped in silence (argus-mask#64).\n``licence`` is read as ``license``, and the derived ``cleared`` a dumped record carries is\ndropped and recomputed, never believed.",
+      "description": "Where a source came from. Required wherever the suite serves or trains on a likeness.\n\n- ``personal``: the user's own use; needs only ``source``; not cleared to show or share.\n- ``stock``: a published asset under its licence. ``synthetic``: generated, with no real person\n  or owned character going in.\n- ``consented``: a real person's likeness (or an owned character) under a signed release, bound\n  by the release's sha256 (never the document) and its subject: the name as the release gives\n  it, or the opaque ref ``consent:<release_sha256>``, which names no one.\n- ``curated``: reserved; not cleared.\n\nUnknown fields are refused, so a misspelt field cannot be dropped in silence (argus-mask#64).\n``licence`` is read as ``license``, and the derived ``cleared`` / ``demo_ready`` a dumped record\ncarries are dropped and recomputed, never believed.",
       "properties": {
         "cleared": {
           "description": "Whether the source may be shown beyond the user's own screens: a demo, a release, anything public.",
           "readOnly": true,
           "title": "Cleared",
+          "type": "boolean"
+        },
+        "demo_ready": {
+          "description": "Whether a cleared face may go in the hosted demo: needs a recorded look-alike check (argus-mask#176).",
+          "readOnly": true,
+          "title": "Demo Ready",
           "type": "boolean"
         },
         "generator": {
@@ -4215,6 +4275,17 @@
           "default": "",
           "title": "License",
           "type": "string"
+        },
+        "lookalike": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/LookAlike"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
         },
         "notes": {
           "default": "",
@@ -4248,7 +4319,8 @@
       "required": [
         "kind",
         "source",
-        "cleared"
+        "cleared",
+        "demo_ready"
       ],
       "title": "Provenance",
       "type": "object"
@@ -4268,6 +4340,8 @@
         },
         "diversity_weight": {
           "default": 0.4,
+          "maximum": 1.0,
+          "minimum": 0.0,
           "title": "Diversity Weight",
           "type": "number"
         },
@@ -4297,6 +4371,8 @@
         },
         "max_workers": {
           "default": 4,
+          "maximum": 64,
+          "minimum": 1,
           "title": "Max Workers",
           "type": "integer"
         },
@@ -4344,21 +4420,25 @@
         },
         "weight_artifact": {
           "default": 0.15,
+          "minimum": 0.0,
           "title": "Weight Artifact",
           "type": "number"
         },
         "weight_resolution": {
           "default": 0.3,
+          "minimum": 0.0,
           "title": "Weight Resolution",
           "type": "number"
         },
         "weight_sharpness": {
           "default": 0.35,
+          "minimum": 0.0,
           "title": "Weight Sharpness",
           "type": "number"
         },
         "weight_subject": {
           "default": 0.2,
+          "minimum": 0.0,
           "title": "Weight Subject",
           "type": "number"
         }
@@ -5429,7 +5509,7 @@
       "type": "object"
     },
     "SelectRow": {
-      "description": "One image under a dry-run selection.\n\n``keep_reason`` is empty when the image is in the selection. A non-empty\nvalue is why ``decide_selection`` left it out \u2014 the same strings an export\nreport would write, without copying anything.",
+      "description": "One image under a dry-run selection.\n\n``kept`` says whether the image is in the selection; read it rather than\ntesting ``keep_reason`` (#299). ``keep_reason`` is why ``decide_selection``\nleft the image out \u2014 the same strings an export report would write, without\ncopying anything \u2014 and is empty for a kept image.",
       "properties": {
         "abs_path": {
           "title": "Abs Path",
@@ -5449,8 +5529,15 @@
         },
         "keep_reason": {
           "default": "",
+          "description": "Why the image was left out; empty when it is kept. Despite the name, never a reason for keeping it: read `kept` for whether it is in the selection.",
           "title": "Keep Reason",
           "type": "string"
+        },
+        "kept": {
+          "description": "Whether the image is in the selection: the one place that reads an empty ``keep_reason`` as kept.",
+          "readOnly": true,
+          "title": "Kept",
+          "type": "boolean"
         },
         "rank": {
           "anyOf": [
@@ -5467,6 +5554,18 @@
         "rel_path": {
           "title": "Rel Path",
           "type": "string"
+        },
+        "second_voice_distance": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Second Voice Distance"
         },
         "speaker_id": {
           "anyOf": [
@@ -5504,7 +5603,9 @@
         "rank",
         "split",
         "speaker_id",
-        "consent_distance"
+        "consent_distance",
+        "second_voice_distance",
+        "kept"
       ],
       "title": "SelectRow",
       "type": "object"
@@ -5685,6 +5786,7 @@
         },
         "max_workers": {
           "default": 4,
+          "maximum": 64,
           "minimum": 1,
           "title": "Max Workers",
           "type": "integer"
@@ -5772,6 +5874,11 @@
         "require_transcript": {
           "default": true,
           "title": "Require Transcript",
+          "type": "boolean"
+        },
+        "second_voice": {
+          "default": false,
+          "title": "Second Voice",
           "type": "boolean"
         },
         "silence_db": {
@@ -6015,7 +6122,7 @@
           "type": "boolean"
         },
         "speech_manifest_version": {
-          "default": "1.0",
+          "default": "1.1",
           "title": "Speech Manifest Version",
           "type": "string"
         },
@@ -6312,6 +6419,13 @@
           ],
           "default": null,
           "title": "Min Hours Per Speaker"
+        },
+        "second_voice_max_distance": {
+          "default": 0.4,
+          "exclusiveMaximum": 2.0,
+          "exclusiveMinimum": 0.0,
+          "title": "Second Voice Max Distance",
+          "type": "number"
         },
         "speakers": {
           "anyOf": [

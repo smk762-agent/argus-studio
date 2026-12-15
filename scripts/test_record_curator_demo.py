@@ -6,7 +6,10 @@ run that fails partway leaves the committed thumbs/ untouched.
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import struct
 from pathlib import Path
 
@@ -166,3 +169,54 @@ def test_open_http_sends_an_http_url_to_the_opener(monkeypatch: pytest.MonkeyPat
     with rec.open_http("https://127.0.0.1:8101/health", timeout=30) as resp:
         assert isinstance(resp, Response)
     assert seen == {"url": "https://127.0.0.1:8101/health", "timeout": 30, "data": None}
+
+
+def test_scan_headers_send_the_token_only_when_set() -> None:
+    assert rec.scan_headers(None) == {"Content-Type": "application/json"}
+    assert rec.scan_headers("") == {"Content-Type": "application/json"}
+    assert rec.scan_headers("t0k")["Authorization"] == "Bearer t0k"
+
+
+def test_sse_events_reads_each_frame() -> None:
+    lines = [b"event: progress\n", b'data: {"done": 1}\n', b"\n", b"event: complete\n", b'data: {"scan_id": "s1"}\n', b"\n"]
+    assert list(rec.sse_events(lines)) == [("progress", '{"done": 1}'), ("complete", '{"scan_id": "s1"}')]
+
+
+def test_wait_for_scan_reads_the_summary_once_the_scan_finishes(monkeypatch: pytest.MonkeyPatch) -> None:
+    answers = iter(
+        [{"active": {"scan_id": "s1"}}, {"active": {"scan_id": "s1"}}, {"active": None, "scans": []}, {"scan_id": "s1", "results": []}]
+    )
+    urls: list[str] = []
+
+    @contextlib.contextmanager
+    def fake_open(url: str, timeout: float, **_: object):
+        urls.append(url)
+        yield io.BytesIO(json.dumps(next(answers)).encode())
+
+    monkeypatch.setattr(rec, "open_http", fake_open)
+    assert rec.wait_for_scan("http://c", sleep=lambda _s: None) == {"scan_id": "s1", "results": []}
+    assert urls[-1] == "http://c/scan/s1"
+
+
+def test_wait_for_scan_gives_up_when_no_scan_is_running(monkeypatch: pytest.MonkeyPatch) -> None:
+    @contextlib.contextmanager
+    def fake_open(url: str, timeout: float, **_: object):
+        yield io.BytesIO(b'{"active": null, "scans": []}')
+
+    monkeypatch.setattr(rec, "open_http", fake_open)
+    with pytest.raises(SystemExit, match="no scan"):
+        rec.wait_for_scan("http://c", sleep=lambda _s: None)
+
+
+def test_a_passing_frame_without_every_verdict_is_refused() -> None:
+    policies = [rec.SCAN_OPTIONS["guard"]["policy"], *rec.SCAN_OPTIONS["guard"]["variants"]]
+    full = {name: {"safe": True} for name in policies}
+    partial = {name: v for name, v in full.items() if name != "adult-cautious"}
+    summary = {
+        "results": [
+            {"rel_path": "ok.jpg", "guard_variants": full},
+            {"rel_path": "rejects/blurry.jpg", "reject_reason": "blur", "guard_variants": None},
+            {"rel_path": "spy.jpg", "guard_variants": partial},
+        ]
+    }
+    assert rec.missing_verdicts(summary) == ["spy.jpg: adult-cautious"]
