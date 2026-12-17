@@ -51,7 +51,7 @@ ARGUS_CURATOR_UI_MODE=live \
 docker compose --profile forge   up  # frontend + curator + argus-forge (training configs)
 docker compose --profile proof   up  # frontend + argus-proof (post-training LoRA evaluation)
 docker compose --profile atlas   up  # frontend + argus-atlas (fantasy-map bakes from real terrain)
-docker compose --profile darkroom up # frontend + argus-darkroom (needs DARKROOM_SINGGUARD_URL; not in full)
+docker compose --profile darkroom up # frontend + argus-darkroom (needs ARGUS_SINGGUARD_URL; not in full)
 docker compose --profile mask    up  # frontend + argus-mask (talking-face viewer on :8109; not in full)
 docker compose --profile full    up  # whole suite (pull + run GHCR images)
 docker compose --profile full    pull  # refresh the images to the current *_TAG
@@ -62,16 +62,16 @@ Override one with its `*_TAG` var in `.env` (see `.env.example`):
 
 | Service | Var | Default |
 |---|---|---|
-| argus-curator | `CURATOR_TAG` | `0.25.0` (`0.25.0-gpu` under `compose.gpu.yaml`) |
+| argus-curator | `CURATOR_TAG` | `0.27.0` (`0.27.0-gpu` under `compose.gpu.yaml`) |
 | argus-lens | `LENS_TAG` | `0.19.1` |
 | argus-quarry | `QUARRY_TAG` | `0.4.0` |
 | argus-forge | `FORGE_TAG` | `0.2.0` (`0.2.0-train` under `compose.train.yaml`) |
-| argus-proof | `PROOF_TAG` | `0.8.0` |
+| argus-proof | `PROOF_TAG` | `0.9.0` |
 | argus-atlas | `ATLAS_TAG` | `0.3.1` |
-| argus-darkroom | `DARKROOM_TAG` | `0.2.0` |
+| argus-darkroom | `DARKROOM_TAG` | `0.4.0` |
 | argus-survey | `SURVEY_TAG` | `0.1.1` |
 | argus-sightline | `SIGHTLINE_TAG` | `0.1.1` |
-| argus-mask | `MASK_TAG` | `0.2.0` |
+| argus-mask | `MASK_TAG` | `0.5.0` |
 | Ollama | `OLLAMA_TAG` | `0.40.16` |
 
 **Build from local source instead** — clone the sibling repos and layer the build
@@ -97,7 +97,7 @@ docker compose -f compose.yaml -f compose.build.yaml --profile full up --build
 | `forge` | frontend + argus-curator + argus-forge | Turning `/curate` exports into ready-to-run LoRA training configs (kohya / OneTrainer / diffusers) at `/forge`. Set `ARGUS_CURATOR_UI_MODE=live` for the export flow that hands off to it; `/forge` also takes an export dir typed by hand |
 | `proof` | frontend + argus-proof | Post-training LoRA evaluation ([epic](https://github.com/smk762/argus-studio/issues/6)): review scored eval runs at `/proof` — pass/fail verdict, per-metric scores, and a keyboard-first HITL review (5-star + structured reject reasons, blind mode) against argus-proof on :8104 |
 | `atlas` | frontend + argus-atlas | Baking a georeferenced fantasy-map overlay from a DEM at `/atlas`: GDAL controls, a ComfyUI restyle (off unless `ATLAS_ALLOW_BAKE=1`), the alignment gate, and a PMTiles archive, against argus-atlas on :8105 |
-| `darkroom` | frontend + argus-darkroom | Guarded generation at `/darkroom`. Needs `DARKROOM_SINGGUARD_URL` and ComfyUI; not part of `full`, because no SingGuard is bundled and darkroom refuses to start without one |
+| `darkroom` | frontend + argus-darkroom | Guarded generation at `/darkroom`. Needs `ARGUS_SINGGUARD_URL` and ComfyUI; not part of `full`, because no SingGuard is bundled and darkroom refuses to start without one |
 | `mask` | frontend + argus-mask | A talking face: audio in, a rigged head speaking in step on any screen. Mask serves its own viewer on :8109 (loopback, `MASK_PUBLISH`); studio only links to it from the footer when `ARGUS_MASK_UI_URL` is set. Faces go in `MASK_ASSETS_DIR`. Not part of `full` |
 | `puppet` | argus-puppet | Body pose for curator's pose stage (curator 0.20+, `ARGUS_CURATOR_PUPPET_URL=http://argus-puppet:8220`), which `/curate`'s Selection coverage shows. A service on :8220 (loopback, `PUPPET_PUBLISH`), not a page; fetch its weights once with `docker compose --profile puppet run --rm argus-puppet argus-puppet models fetch`. Not part of `full` |
 | `full` | frontend + curator + nudenet + lens + ollama + quarry server + forge + proof + atlas | End-to-end acquire → curate → caption → forge → evaluate → bake (set `ARGUS_CURATOR_UI_MODE=live`) |
@@ -300,7 +300,7 @@ Bake one georeferenced fantasy-map overlay from real terrain with [argus-atlas](
 - **Cut PMTiles** (`POST /tiles`) packs the aligned GeoTIFF up to its native zoom; the archive downloads from the page. Drape it on a basemap with atlas's `examples/viewer.html`. When atlas answers 409, the page shows its reason.
 - **Provenance** lists the DEM hash and every GDAL command, so a bake from a single GeoTIFF can be replayed and checked against its input. For a `.vrt` mosaic the hash covers only the index, so a replay is only as faithful as the tiles left beside it.
 
-In compose, put DEMs (GeoTIFF or `.vrt`) in `DEM_DIR` and point `MODELS_DIR` / `COMFYUI_BASE_URL` at the ComfyUI the bake uses. To run `chunk --recipe <name>` from the image, put recipes in `ATLAS_RECIPES_DIR`, which mounts read-only at `/data/recipes`. Standalone (GDAL must be installed):
+In compose, put DEMs (GeoTIFF or `.vrt`) in `DEM_DIR` and point `MODELS_DIR` / `ARGUS_COMFYUI_URL` at the ComfyUI the bake uses. To run `chunk --recipe <name>` from the image, put recipes in `ATLAS_RECIPES_DIR`, which mounts read-only at `/data/recipes`. Standalone (GDAL must be installed):
 
 ```bash
 pip install "argus-atlas[server,cli,tiles]"
@@ -317,7 +317,7 @@ Guarded image generation with [argus-darkroom](https://github.com/smk762/argus-d
 - When `/health.read_only` is true, Check, Generate and Remove image are disabled, and the client refuses to send them.
 - With no darkroom answering, demo mode shows a bundled read-only sample.
 
-The `darkroom` profile runs it on loopback only (`DARKROOM_PUBLISH`). It is not part of `full`: darkroom won't start without `DARKROOM_SINGGUARD_URL`, and no SingGuard is bundled. It also needs ComfyUI and `DARKROOM_MODELS_DIR`.
+The `darkroom` profile runs it on loopback only (`DARKROOM_PUBLISH`). It is not part of `full`: darkroom won't start without `ARGUS_SINGGUARD_URL`, and no SingGuard is bundled. It also needs ComfyUI and `DARKROOM_MODELS_DIR`.
 
 ### Static demo (no backends, any static host)
 
@@ -444,10 +444,11 @@ Each package's own README and `docs/*.md` pages, and the suite's setup guides, a
 | `ARGUS_GPU_COORDINATOR` | _(unset)_ | An override: `lease` makes lens, curator and proof take turns through the lock file on a GPU host with no broker. It wins over a broker URL, so leave it unset with one |
 | `IMMICH_URL` / `IMMICH_API_KEY` | _(unset)_ | Enable the Immich integration on argus-lens (album captioning + pull-to-dataset) |
 | `DEM_DIR` | `./dem` | Host dir of DEMs and vector layers, mounted at `/data/dem` on argus-atlas |
-| `ARGUS_CURATOR_NUDENET_URL` | `http://nudenet:8080` | Curator's nudity check, served by the bundled `nudenet` service (amd64 only). Set it empty to switch it off |
+| `ARGUS_COMFYUI_URL` | `http://host.docker.internal:8188` | The ComfyUI proof, atlas and darkroom render with, as the container reaches it. `COMFYUI_BASE_URL` is the older name, still read |
+| `ARGUS_NUDENET_URL` | `http://nudenet:8080` | The suite's one NudeNet: argus-retina's 640m on the CPU, the bundled `nudenet` service, for curator, darkroom and proof. Each reads its own variable first (`ARGUS_CURATOR_NUDENET_URL`, `ARGUS_DARKROOM_NUDENET_URL`, `PROOF_NUDENET_URL`); a blank one falls through to this, and `off` switches the check off for that service. 640m scores differently from the upstream 320n image it replaced, so recheck any cutoff tuned on 320n |
 | `ARGUS_CURATOR_ERAX_URL` / `ARGUS_CURATOR_SINGGUARD_URL` | _(empty)_ | Optional curator detectors. Neither server is bundled |
 | `ATLAS_ALLOW_BAKE` / `ATLAS_ALLOW_OSM` | _(unset)_ | Let argus-atlas bake on the GPU / fetch OSM from Overpass; both off by default |
-| `DARKROOM_SINGGUARD_URL` (or `SINGGUARD_URL`) | _(empty)_ | **Required** by argus-darkroom, which won't start without it. The other `DARKROOM_*` settings are in `.env.example` |
+| `ARGUS_SINGGUARD_URL` (or darkroom's own `ARGUS_DARKROOM_SINGGUARD_URL`; `SINGGUARD_URL` and `DARKROOM_SINGGUARD_URL` are the older names) | _(empty)_ | **Required** by argus-darkroom, which won't start without it. The other darkroom settings are in `.env.example` |
 | `DARKROOM_MODELS_DIR` | `MODELS_DIR` | The folder ComfyUI lists models from, mounted read-only on argus-darkroom |
 | `MASK_PUBLISH` | `127.0.0.1:8109` | Host address and port for argus-mask. Loopback by default: mask has no authentication. The other `MASK_*` settings are in `.env.example` |
 | `DARKROOM_PUBLISH` | `127.0.0.1:8106` | Host address and port for argus-darkroom. Loopback by default: darkroom is not for public hosting |
