@@ -251,8 +251,12 @@ describe("repo rules", () => {
     );
     expect(gate).toBeLessThan(deploy.indexOf("actions/checkout@"));
     // Before the checkout the job's default working directory (frontend) doesn't exist, and a step that inherits it
-    // can't start: the v0.7.0 tag's deploy failed that way. The gate runs in the workspace.
-    expect(deploy.slice(deploy.lastIndexOf("- name:", gate), gate)).toMatch(/^\s*working-directory: \.\s*$/m);
+    // can't start: the v0.7.0 tag's deploy failed that way. The gate, and any other run step before the checkout,
+    // runs in the workspace.
+    const preCheckout = deploy.slice(deploy.indexOf("steps:"), deploy.indexOf("actions/checkout@"));
+    const runSteps = preCheckout.split(/\n\s*- /).filter((step) => /^\s*run:/m.test(step));
+    expect(runSteps.length).toBeGreaterThan(0);
+    for (const step of runSteps) expect(step).toMatch(/^\s*working-directory: \.\s*$/m);
     expect(deploy).toMatch(/^\s*actions: read\b/m);
   });
 
