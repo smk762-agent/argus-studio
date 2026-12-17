@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_WRITE_BACK_MODE, WRITE_BACK_MODES, immichOutcome, overwriteQuestion, replacesPeoplesText } from "@/lib/immichWriteBack";
+import {
+  DEFAULT_WRITE_BACK_MODE,
+  LENS_DEFAULT_CATEGORY,
+  WRITE_BACK_MODES,
+  immichCategoryField,
+  immichCategoryOptions,
+  immichOutcome,
+  overwriteQuestion,
+  replacesPeoplesText,
+} from "@/lib/immichWriteBack";
 import { lensTokenHint } from "@/lib/lensApi";
 
 describe("immich write-back modes (#356, lens ADR 0021)", () => {
@@ -48,5 +57,17 @@ describe("lensTokenHint", () => {
     expect(lensTokenHint(503, "ARGUS_LENS_API_TOKEN is not configured, so this route is closed")).toContain("no ARGUS_LENS_API_TOKEN");
     expect(lensTokenHint(503, "GPU busy")).toBeNull();
     expect(lensTokenHint(400, "bad album")).toBeNull();
+  });
+});
+
+describe("the Immich tab's category", () => {
+  it("leaves the category to lens by default, so a description is sentences (lens 0.19.1)", () => {
+    expect(immichCategoryField(LENS_DEFAULT_CATEGORY)).toEqual({});
+    expect(immichCategoryField("identity")).toEqual({ target_category: "identity" });
+  });
+
+  it("offers lens's default first, then the page's categories", () => {
+    const options = immichCategoryOptions([{ value: "identity", label: "Identity" }]);
+    expect(options.map((o) => o.value)).toEqual([LENS_DEFAULT_CATEGORY, "identity"]);
   });
 });

@@ -62,3 +62,21 @@ export function immichOutcome(line: ImmichProgressLine): ImmichOutcome {
   if (typeof line.skipped === "string") return { kind: "skipped", reason: line.skipped || "left alone by the write-back mode" };
   return { kind: "captioned", caption: line.final_caption ?? "" };
 }
+
+/**
+ * The Immich tab's category choice that sends none, so lens picks: from lens
+ * 0.19.1 (lens ADR 0024) that is `training_prose`, a sentence or two a person
+ * reads as the description, not the `identity` tag list the other endpoints
+ * default to. An older lens falls back to its own default.
+ */
+export const LENS_DEFAULT_CATEGORY = "";
+
+/** The Immich tab's category options: lens's default first, then the page's own. */
+export function immichCategoryOptions(categories: readonly { value: string; label: string }[]): { value: string; label: string }[] {
+  return [{ value: LENS_DEFAULT_CATEGORY, label: "Description: sentences (lens's default)" }, ...categories];
+}
+
+/** The request field for the Immich tab's category: nothing for lens's default. */
+export function immichCategoryField(category: string): { target_category?: string } {
+  return category === LENS_DEFAULT_CATEGORY ? {} : { target_category: category };
+}

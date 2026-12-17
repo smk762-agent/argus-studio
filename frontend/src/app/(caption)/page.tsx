@@ -58,7 +58,10 @@ import { lensCaptionCommand } from "@/lib/madeWith";
 import { askConfirm } from "@/lib/confirmed";
 import {
   DEFAULT_WRITE_BACK_MODE,
+  LENS_DEFAULT_CATEGORY,
   WRITE_BACK_MODES,
+  immichCategoryField,
+  immichCategoryOptions,
   immichOutcome,
   overwriteQuestion,
   replacesPeoplesText,
@@ -100,6 +103,8 @@ export default function Home() {
   const [targetBackend, setTargetBackend] = useState("sdxl");
   const [targetStyle, setTargetStyle] = useState("photo");
   const [targetCategory, setTargetCategory] = useState("identity");
+  // The Immich tab's own: a description defaults to lens's sentences (lens 0.19.1), not a tag list.
+  const [immichCategory, setImmichCategory] = useState(LENS_DEFAULT_CATEGORY);
   // Lens's own category list once /profiles answers; the static list until then
   // (and in demo mode). An unknown category captions to an empty string (#102).
   const [categories, setCategories] = useState(() => categoryOptions(undefined, TARGET_CATEGORIES));
@@ -476,7 +481,7 @@ export default function Home() {
         {
           album_id: albumId,
           target_style: targetStyle,
-          target_category: targetCategory,
+          ...immichCategoryField(immichCategory),
           target_backend: targetBackend,
           prose_enrichment: proseEnrichment,
           write_back: writeBack,
@@ -882,11 +887,11 @@ export default function Home() {
             <ParamInfo conceptId="target_category">
               <select
                 aria-label="Target category"
-                value={targetCategory}
-                onChange={(e) => setTargetCategory(e.target.value)}
+                value={mode === "immich" ? immichCategory : targetCategory}
+                onChange={(e) => (mode === "immich" ? setImmichCategory : setTargetCategory)(e.target.value)}
                 className="w-full px-3 py-2 rounded-lg bg-surface border border-border text-foreground text-sm focus:outline-none focus:ring-2 focus:ring-accent-purple/50 cursor-pointer"
               >
-                {categories.map((cat) => (
+                {(mode === "immich" ? immichCategoryOptions(categories) : categories).map((cat) => (
                   <option key={cat.value} value={cat.value}>
                     {cat.label}
                   </option>
