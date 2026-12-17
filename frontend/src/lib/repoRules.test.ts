@@ -234,6 +234,10 @@ describe("repo rules", () => {
     expect(arms(read(join(repo, ".env.example")))).toBe(false);
   });
 
+  it.skipIf(!hasRepo)("the example env keeps PROOF_DEVMODE=0 active by default", () => {
+    expect(code(read(join(repo, ".env.example")))).toMatch(/^PROOF_DEVMODE=0$/m);
+  });
+
   it.skipIf(!hasRepo)("no workflow pastes a step output, input or event text into a script", () => {
     const dir = join(repo, ".github/workflows");
     const pasted = readdirSync(dir).flatMap((f) => runExpressions(read(join(dir, f))).map((e) => `${f}:${e}`));
