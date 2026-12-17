@@ -13,6 +13,7 @@ import {
   forwardRequestHeaders,
   forwardResponseHeaders,
   proxyTarget,
+  TOKEN_SERVICES,
 } from "@/lib/serviceProxy";
 
 type Params = { params: Promise<{ service: string; path: string[] }> };
@@ -44,7 +45,10 @@ async function forward(request: Request, { params }: Params): Promise<Response> 
   } catch (err) {
     if (request.signal.aborted) return new Response(null, { status: 499 });
     console.warn(`[argus] write proxy: ${service} at ${target.origin} is unreachable: ${String(err)}`);
-    return refuse(502, `argus-${service} is unreachable from the studio server`);
+    // Name the variable: a pre-rename .env line (ARGUS_LENS_URL=http://localhost:8100, once the browser's URL)
+    // points the proxy at the frontend container's own loopback.
+    const urlEnv = TOKEN_SERVICES[service]?.urlEnv ?? "its URL";
+    return refuse(502, `argus-${service} is unreachable from the studio server: check ${urlEnv} there`);
   }
   return new Response(upstream.body, { status: upstream.status, headers: forwardResponseHeaders(upstream.headers) });
 }
