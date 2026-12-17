@@ -43,15 +43,16 @@ the page is readable by any script on it and by anyone who opens the studio.
 
 ## Decision
 
-- A write from the browser to lens, curator or forge goes to `/api/svc/<service>/<path>` on the studio's own origin
-  (`lensWriteUrl()`, `curatorWriteUrl()`, `forgeWriteUrl()` in `lib/curatorEnv.ts`). Reads stay direct, as in ADR
-  0002; the route exports no GET.
+- A write from the browser to lens, curator, forge or proof goes to `/api/svc/<service>/<path>` on the studio's own
+  origin (`lensWriteUrl()`, `curatorWriteUrl()`, `forgeWriteUrl()`, `proofWriteUrl()` in `lib/curatorEnv.ts`). Reads
+  stay direct, as in ADR 0002; the route exports no GET. Proof joined when it adopted the same token
+  (smk762/argus-proof#247, #361); a service that adopts it later joins the same way.
 - `app/api/svc/[service]/[...path]/route.server.ts` forwards it to the service's **server** URL, `ARGUS_<SERVICE>_URL`
   (compose: `http://argus-lens:8100` and so on), streaming the body both ways. The rules are in `lib/serviceProxy.ts`:
   - the token is read as argus-cortex `peers.peer_token` reads it: legacy names first (`LENS_API_TOKEN`), then
     `ARGUS_<SERVICE>_API_TOKEN`, from the environment only (Node can't read the suite file);
   - it is not sent over plain http to a host that is neither loopback nor in `ARGUS_PLAIN_HTTP_KEY_HOSTS`
-    (`peer_auth_headers`); compose lists its three service names;
+    (`peer_auth_headers`); compose lists its four service names;
   - a write is forwarded only when its `Origin` is the request's own `Host` and that host is `localhost`, an IP
     address, or in `ARGUS_STUDIO_TRUSTED_HOSTS`, as argus-cortex `cross_site_refuse` decides, except that a missing
     `Origin` is refused too;
@@ -59,9 +60,9 @@ the page is readable by any script on it and by anyone who opens the studio.
     `Authorization` don't.
 - The route is a `route.server.ts`, which `next.config.ts` treats as a page extension only in the server build, so the
   static export (ADR 0006) has no route it cannot export.
-- `writeGateCoverage.test.ts` fails a lens, curator or forge write that doesn't go through its write base, and
+- `writeGateCoverage.test.ts` fails a lens, curator, forge or proof write that doesn't go through its write base, and
   `serviceProxy.test.ts` holds the rules above.
-- This narrows ADR 0002 for these three services' writes; every other call, and every read, is unchanged.
+- This narrows ADR 0002 for these services' writes; every other call, and every read, is unchanged.
 
 ## Consequences
 

@@ -81,6 +81,11 @@ export function forgeWriteUrl(): string {
   return `${WRITE_PROXY_PREFIX}/forge`;
 }
 
+/** Base for argus-proof writes, through the studio server. */
+export function proofWriteUrl(): string {
+  return `${WRITE_PROXY_PREFIX}/proof`;
+}
+
 /** URL the browser uses to reach the argus-quarry API (provenance gallery). */
 export function quarryUrl(): string {
   return runtimeConfig().quarryUrl;
