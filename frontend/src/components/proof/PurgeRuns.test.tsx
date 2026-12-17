@@ -1,4 +1,7 @@
 // @vitest-environment jsdom
+// The pattern for a component test (#358): jsdom on the first line (the rest of
+// the suite stays on node), render with @testing-library/react, and clean up
+// after each test.
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
