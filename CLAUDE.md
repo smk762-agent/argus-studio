@@ -64,7 +64,7 @@ lens, curator, forge and proof writes go via `app/api/svc` (ADR 0016).
 npm run dev            # next dev on :3000
 npm run lint           # eslint
 npm run typecheck      # tsc --noEmit
-npm test               # vitest run (unit tests: src/**/*.test.ts)
+npm test               # vitest run (src/**/*.test.ts, and component tests *.test.tsx)
 npm run wire:check     # fail if src/lib/generated drifts from schema/pins.json
 npm run wire:pull      # fetch each pin at its dev HEAD (`-- curator` for one), record commit/version/sha256, regenerate
 
@@ -106,7 +106,10 @@ docker compose --profile full up        # everything but darkroom, survey and ma
   stays the argus-studio mark in `frontend/brand/`.
 - **The React Compiler lint rules are on.** A `set-state-in-effect` suppression is fine for an effect that only
   fetches, with the reason beside it. Declare a memoized value before any closure that uses it.
-- **Tests cover `src/lib`'s pure logic, not components** (no DOM setup); a `*.test.ts` sits next to its module.
+- **Tests sit next to their module.** `src/lib`'s pure logic has `*.test.ts` in node. A component fix gets a
+  `*.test.tsx` whose first line is `// @vitest-environment jsdom`, rendered with `@testing-library/react` and
+  `afterEach(cleanup)` (`components/proof/PurgeRuns.test.tsx` is the pattern). jsdom events are never `isTrusted`, so
+  a confirm button's test mocks `confirmedBy`.
 - **Inside compose, services use DNS names** (`http://argus-lens:8100`), never `localhost`. Forge and curator configs
   hold container paths (`/data/out`, `/data/images`): substitute `OUTPUT_DIR`/`DATASET_DIR` when running a forged
   `train.sh` on the host.
