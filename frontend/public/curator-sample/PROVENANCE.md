@@ -167,4 +167,4 @@ What it found is what the page shows:
 - **The photographs:** CC0, as PD12M records each one (Spawning's PD12M keeps only CC0 and Public Domain Mark
   images). No attribution is required; the institution is named above as a courtesy.
 - **Derived frames** (the photo near duplicate and the three photo rejects) are released under CC0 too.
-- The scan and thumbnails ship with Argus Studio as demo data.
+- **The shipped thumbnails and `scan.json`:** the bundle as a whole is **not** CC0. The 14 photograph thumbnails and 4 derived photo thumbnails are CC0, matching their PD12M sources; the 36 synthetic-derived thumbnails inherit the non-commercial demo restriction of their upstream models (CyberRealistic XL Desire v2.0 under CreativeML Open RAIL-M and InstantID's InsightFace `antelopev2` non-commercial research weights) and are for this non-commercial demo only. `scan.json` is recorded curator metadata derived from both subsets and ships as demo data alongside them.
