@@ -8,7 +8,14 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ### Fixed
 
-- **A release tag deploys the demo to production again.** The deploy's "CI passed on the tagged commit" gate runs before the checkout, but inherited the job's default working directory, `frontend/`, which doesn't exist yet. So the step couldn't start, and v0.7.0's production deploy failed. The gate now runs in the workspace, and `repoRules.test.ts` holds it there. No change to the app or the image.
+- **A release tag deploys the demo to production again.** The deploy's "CI passed on the tagged commit" gate runs before the checkout, but inherited the job's default working directory, `frontend/`, which doesn't exist yet. So the step couldn't start, and v0.7.0's production deploy failed. The gate now runs in the workspace, and `repoRules.test.ts` holds it there.
+- **One malformed server-sent event no longer drops the events beside it** (#375). A frame whose data isn't JSON is skipped; the valid frames before and after it in the same chunk still arrive.
+- **The curator demo recorder follows the scan it started** (#373). It remembers the `scan_id` from the stream's progress, so a stream that drops after the scan finished still fetches that scan, and it waits a few polls for a scan that hasn't shown up in `GET /scans` yet.
+- **The nightly wire-schema sync no longer hands the docs denylist to code pulled from other repos' `dev`** (#376), and a failing `wire:pull` now opens the "Wire schema sync blocked" issue instead of failing silently. The denylist gate still runs on the sync PR itself.
+
+### Changed
+
+- **`.env.example` sets `PROOF_DEVMODE=0`** (#377), so uncommenting `DEVMODE=1` there no longer opens proof's purge route as well. The README and `.env.example` also say plainly what the 0.7.0 upgrade leaves to you: remove an empty `ARGUS_ALLOWED_BACKENDS=` line, and set `ARGUS_ADMIN_TOKEN` before exposing lens. `curator-sample/PROVENANCE.md` now separates the CC0 photo thumbnails from the synthetic ones, which carry their models' non-commercial terms.
 
 ## [0.7.0] - 2026-12-17
 
