@@ -4,6 +4,18 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-17
+
+### Upgrading
+
+Each step is explained in its entry below.
+
+- **Set the service tokens in `.env`:** `ARGUS_LENS_API_TOKEN`, `ARGUS_CURATOR_API_TOKEN`, `ARGUS_FORGE_API_TOKEN` and `ARGUS_PROOF_API_TOKEN`, plus `ARGUS_ADMIN_TOKEN` for lens 0.19. The pinned lens 0.19.1 and curator 0.27.0 refuse every write without theirs (503), and the studio's server, which adds them, can't read the suite file.
+- **Opened from another machine?** The frontend and every backend now bind to `127.0.0.1`. Set each `*_PUBLISH` (and `FRONTEND_PUBLISH`), or put them behind a reverse proxy, and list a DNS name the studio is served under in `ARGUS_STUDIO_TRUSTED_HOSTS`.
+- **GPU lock directory:** create `/run/argus-gpu` (`root:argus`, mode `2770`) on GPU hosts, and drop any `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu` from `.env`.
+- **NudeNet:** a `*_NUDENET_URL` left empty to switch NudeNet off must become `off`. The bundled detector is now 640m, so recheck any cutoff tuned on 320n.
+- **Immich:** the API key needs `asset.read`, and a write-back no longer replaces a description lens didn't write unless you pick *every asset*.
+
 ### Added
 
 - **The Immich tab writes lens's sentence-style description by default** (lens 0.19.1, lens ADR 0024). The tab has its own category choice, led by *Description: sentences (lens's default)*, which sends no `target_category`, so lens writes `training_prose`. Before, the page's shared selector sent `identity`, and Immich descriptions written from Studio stayed a tag list. Choosing a category sends it as before, and the other modes keep the shared selector. A lens older than 0.19.1 uses its own default.
@@ -386,7 +398,8 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 First published image. It covers the caption page (`/`), curation (`/curate`), the provenance gallery (`/gallery`), training configs (`/forge`) and LoRA evaluation with HITL review (`/proof`), plus the `/docs` handbook. The suite `compose.yaml` runs the backends from published GHCR images, and API config is resolved at runtime rather than baked into the bundle (#71).
 
-[Unreleased]: https://github.com/smk762/argus-studio/compare/v0.6.0...HEAD
+[Unreleased]: https://github.com/smk762/argus-studio/compare/v0.7.0...HEAD
+[0.7.0]: https://github.com/smk762/argus-studio/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/smk762/argus-studio/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/smk762/argus-studio/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/smk762/argus-studio/compare/v0.3.0...v0.4.0
