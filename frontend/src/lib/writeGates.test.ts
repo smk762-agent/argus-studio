@@ -613,6 +613,45 @@ describe("lens writes", () => {
 
     await expect(captionFolder({ folder: "x" })).rejects.toThrow("reached the server");
   });
+
+  // #356: an overwrite replaces descriptions a person wrote, so it carries the user's yes like a delete.
+  it("refuses an overwrite write-back without the user's yes, and sends nothing", async () => {
+    routes["POST /immich/caption/stream"] = sent;
+    const { immichCaptionStream } = await import("@/lib/lensApi");
+    const { Unconfirmed, spendConfirmation } = await import("@/lib/confirmed");
+    const req = { album_id: "a", write_back: true, write_back_mode: "overwrite" as const };
+
+    expect(await immichCaptionStream(req, () => {}).catch((e) => e)).toBeInstanceOf(Unconfirmed);
+    const spent = await yes();
+    spendConfirmation(spent);
+    expect(await immichCaptionStream(req, () => {}, undefined, spent).catch((e) => e)).toBeInstanceOf(Unconfirmed);
+    expect(calls).toEqual([]);
+
+    await expect(immichCaptionStream(req, () => {}, undefined, await yes())).rejects.toThrow("reached the server");
+    expect(calls).toEqual(["POST /immich/caption/stream"]);
+  });
+
+  it("needs no yes for the modes that keep a person's text, or with write-back off", async () => {
+    routes["POST /immich/caption/stream"] = sent;
+    const { immichCaptionStream } = await import("@/lib/lensApi");
+    for (const req of [
+      { album_id: "a", write_back: true, write_back_mode: "refresh" as const },
+      { album_id: "a", write_back: true, write_back_mode: "missing" as const },
+      { album_id: "a", write_back: true },
+      { album_id: "a", write_back: false, write_back_mode: "overwrite" as const },
+    ]) {
+      await expect(immichCaptionStream(req, () => {})).rejects.toThrow("reached the server");
+    }
+    expect(calls).toHaveLength(4);
+  });
+
+  it("explains a write lens refused for want of its API token", async () => {
+    routes["POST /immich/caption/stream"] = () => json({ detail: "bearer token required" }, 401);
+    const { immichCaptionStream } = await import("@/lib/lensApi");
+    const err = await immichCaptionStream({ album_id: "a" }, () => {}).catch((e) => e);
+    expect(err.status).toBe(401);
+    expect(err.message).toContain("ARGUS_LENS_API_TOKEN in .env");
+  });
 });
 
 describe("curator scan and export options", () => {

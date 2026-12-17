@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { BatchCaptionResult, BatchCaptionRow, CaptionResult, CaptionRequest } from "@/types";
+import type { BatchCaptionResult, BatchCaptionRow, BatchCaptionSkip, CaptionResult, CaptionRequest } from "@/types";
 import { SiteHeader } from "@/components/SiteHeader";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ApiVersionBadge } from "@/components/ApiVersionBadge";
@@ -55,6 +55,15 @@ import { DemoBadge, RecordedDemoNote } from "@/components/DemoChrome";
 import { ExternalLink } from "@/components/ExternalLink";
 import { MadeWith } from "@/components/MadeWith";
 import { lensCaptionCommand } from "@/lib/madeWith";
+import { askConfirm } from "@/lib/confirmed";
+import {
+  DEFAULT_WRITE_BACK_MODE,
+  WRITE_BACK_MODES,
+  immichOutcome,
+  overwriteQuestion,
+  replacesPeoplesText,
+  type ImmichWriteBackMode,
+} from "@/lib/immichWriteBack";
 
 type InputMode = "url" | "upload" | "folder" | "immich" | "manifest";
 
@@ -87,6 +96,7 @@ export default function Home() {
   const [immichError, setImmichError] = useState<string | null>(null);
   const [albumId, setAlbumId] = useState("");
   const [writeBack, setWriteBack] = useState(true);
+  const [writeBackMode, setWriteBackMode] = useState<ImmichWriteBackMode>(DEFAULT_WRITE_BACK_MODE);
   const [targetBackend, setTargetBackend] = useState("sdxl");
   const [targetStyle, setTargetStyle] = useState("photo");
   const [targetCategory, setTargetCategory] = useState("identity");
@@ -447,6 +457,11 @@ export default function Home() {
   const runImmich = async () => {
     if (!albumId) return;
     const album = immichAlbums?.find((a) => a.id === albumId);
+    // Replacing a person's descriptions takes the user's yes first (#356, ADR 0004).
+    const confirmed = replacesPeoplesText(writeBack, writeBackMode)
+      ? askConfirm(overwriteQuestion(album ? `"${album.name}"` : "this album"))
+      : undefined;
+    if (confirmed === null) return;
     setLoading(true);
     setError(null);
     setBatchResult(null);
@@ -455,6 +470,7 @@ export default function Home() {
     const run = runs.current.begin("immich");
     const rows: BatchCaptionRow[] = [];
     const errors: { rel_path: string; error: string }[] = [];
+    const skips: BatchCaptionSkip[] = [];
     try {
       const summary = await immichCaptionStream(
         {
@@ -464,17 +480,25 @@ export default function Home() {
           target_backend: targetBackend,
           prose_enrichment: proseEnrichment,
           write_back: writeBack,
+          ...(writeBack ? { write_back_mode: writeBackMode } : {}),
           ...hybridRequestFields(hybrid),
           ...backendField(captionBackend, backendInfo),
         },
         (p) => {
-          if (p.error) errors.push({ rel_path: p.name, error: p.error });
-          else rows.push({ rel_path: p.name, final_caption: p.final_caption ?? "" });
+          const outcome = immichOutcome(p);
+          if (outcome.kind === "skipped") skips.push({ rel_path: p.name, reason: outcome.reason });
+          else if (outcome.kind === "failed") {
+            errors.push({ rel_path: p.name, error: outcome.error });
+            // A write-back that failed after captioning: the caption was made.
+            if (outcome.caption) rows.push({ rel_path: p.name, final_caption: outcome.caption });
+          } else rows.push({ rel_path: p.name, final_caption: outcome.caption });
           if (run.shows(modeRef.current)) setProgress({ done: p.done, total: p.total });
         },
+        undefined,
+        confirmed,
       );
       if (!run.shows(modeRef.current)) return;
-      setBatchResult({ ...summary, results: rows, errors });
+      setBatchResult({ ...summary, results: rows, errors, skips });
       setBatchSource(album ? `Immich · ${album.name}` : "Immich album");
     } catch (err) {
       if (!run.shows(modeRef.current)) return;
@@ -668,7 +692,8 @@ export default function Home() {
               <p className="text-xs text-muted">
                 Caption an <ExternalLink className="text-accent-purple-ink hover:text-accent-purple-ink" href="https://immich.app">Immich</ExternalLink>{" "}
                 album straight from your photo server — nothing is copied into the dataset. With write-back enabled,
-                each caption is pushed to the asset&apos;s description in Immich.
+                each caption is pushed to the asset&apos;s description in Immich, and tagged{" "}
+                <span className="font-mono">argus-lens</span> so a later run knows lens wrote it.
               </p>
               {immichError ? (
                 <div className="rounded-lg border border-accent-red/30 bg-accent-red/5 p-3 text-xs text-accent-red-ink">
@@ -706,10 +731,31 @@ export default function Home() {
                   </button>
                 </div>
               )}
-              <div className="flex items-center gap-4">
+              <div className="flex flex-wrap items-center gap-4">
                 <Toggle checked={writeBack} onChange={setWriteBack} label="Write captions back to Immich" />
+                <label className="flex items-center gap-2 text-xs text-muted">
+                  Write to
+                  <select
+                    value={writeBackMode}
+                    onChange={(e) => setWriteBackMode(e.target.value as ImmichWriteBackMode)}
+                    disabled={!writeBack}
+                    className="rounded-md border border-border bg-surface px-2 py-1 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-accent-purple/50 disabled:opacity-40 cursor-pointer"
+                  >
+                    {WRITE_BACK_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
                 {progress && <ProgressLine done={progress.done} total={progress.total} />}
               </div>
+              {replacesPeoplesText(writeBack, writeBackMode) && (
+                <p className="text-xs text-accent-red-ink">
+                  This replaces descriptions a person wrote, and asks before it runs. Descriptions from lens 0.18 or
+                  earlier carry no <span className="font-mono">argus-lens</span> tag, so only this mode replaces them.
+                </p>
+              )}
             </div>
           )}
 

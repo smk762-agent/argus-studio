@@ -131,7 +131,7 @@ services:
     profiles: ["lens", "full"]
     # Default: pull the published standalone image (baked EXTRAS=server,local).
     # For a source build (or a different LENS_EXTRAS) add compose.build.yaml.
-    image: ghcr.io/smk762/argus-lens:${LENS_TAG:-0.18.0}
+    image: ghcr.io/smk762/argus-lens:${LENS_TAG:-0.19.1}
     ports:
       # Loopback by default, like darkroom; writes also take ARGUS_LENS_API_TOKEN. LENS_PUBLISH=0.0.0.0:8100 (or a LAN IP) opens it.
       - "${LENS_PUBLISH:-127.0.0.1:${LENS_PORT:-8100}}:8100"
@@ -206,7 +206,11 @@ services:
       - ARGUS_OPENAI_COMPAT_PROMPT=${ARGUS_OPENAI_COMPAT_PROMPT:-}
       # Which WD v3 tagger to use (default SmilingWolf/wd-vit-tagger-v3). A
       # non-default repo downloads into its own subdir of the WD14 cache below.
+      # Lens 0.19 refuses a repo that isn't one of SmilingWolf's five pinned v3
+      # taggers unless both SHA-256s below are set (model.onnx, selected_tags.csv).
       - WD14_MODEL_REPO=${WD14_MODEL_REPO:-}
+      - WD14_MODEL_SHA256=${WD14_MODEL_SHA256:-}
+      - WD14_TAGS_SHA256=${WD14_TAGS_SHA256:-}
       # LLM rewrite of assembled captions; a rewrite is kept only if it passes
       # lens's post-check. On by default against the ollama service below;
       # ARGUS_REFINE=off disables it. Unreachable endpoint = deterministic captions.
@@ -235,10 +239,10 @@ services:
       - ARGUS_GPU_BROKER_URL=${ARGUS_GPU_BROKER_URL-}
       - ARGUS_GPU_BROKER_TOKEN=${ARGUS_GPU_BROKER_TOKEN-}
       # iris unloads lens's model through POST /admin/unload (lens 0.13+),
-      # behind this token when it is set. Unset, the pinned lens 0.18 refuses it
-      # (503) in this container, which listens beyond loopback; a LENS_TAG older
-      # than 0.18 leaves it open to anyone who reaches lens (audit
-      # pack-argus-studio-82467a8f9d). Set the token iris sends.
+      # behind this token. Unset, the pinned lens 0.19 refuses it (503) on every
+      # bind address, loopback included; a LENS_TAG older than 0.18 leaves it
+      # open to anyone who reaches lens (audit pack-argus-studio-82467a8f9d).
+      # Set the token iris sends.
       - ARGUS_ADMIN_TOKEN=${ARGUS_ADMIN_TOKEN:-}
     # The suite file (argus-cortex ADR-0009): /etc/argus/suite.env, owned by root, group
     # argus (gid 8120), mode 640, holds what every Argus service on the host shares (peer
