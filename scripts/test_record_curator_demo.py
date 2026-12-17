@@ -208,6 +208,26 @@ def test_wait_for_scan_gives_up_when_no_scan_is_running(monkeypatch: pytest.Monk
         rec.wait_for_scan("http://c", sleep=lambda _s: None)
 
 
+def test_run_scan_waits_when_the_stream_closes_cleanly(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    """A stream that ends without complete, error or cancelled waits for the scan (audit pack-argus-studio-da1e58c268)."""
+    scans = iter([b'{"active": {"scan_id": "s1"}}', b'{"active": null}'])
+
+    @contextlib.contextmanager
+    def fake_open(url: str, timeout: float, **_: object):
+        if url.endswith("/scan/folder/stream"):
+            yield io.BytesIO(b'event: progress\ndata: {"done": 1}\n\n')
+        elif url.endswith("/scans"):
+            yield io.BytesIO(next(scans))
+        elif url.endswith("/scan/s1"):
+            yield io.BytesIO(b'{"scan_id": "s1", "results": []}')
+        else:
+            raise AssertionError(url)
+
+    monkeypatch.setattr(rec, "open_http", fake_open)
+    assert rec.run_scan("http://c", b"{}", {}, poll_s=0) == {"scan_id": "s1", "results": []}
+    assert "waiting for the scan" in capsys.readouterr().out
+
+
 def test_a_passing_frame_without_every_verdict_is_refused() -> None:
     policies = [rec.SCAN_OPTIONS["guard"]["policy"], *rec.SCAN_OPTIONS["guard"]["variants"]]
     full = {name: {"safe": True} for name in policies}
