@@ -63,7 +63,7 @@ Override one with its `*_TAG` var in `.env` (see `.env.example`):
 | Service | Var | Default |
 |---|---|---|
 | argus-curator | `CURATOR_TAG` | `0.25.0` (`0.25.0-gpu` under `compose.gpu.yaml`) |
-| argus-lens | `LENS_TAG` | `0.18.0` |
+| argus-lens | `LENS_TAG` | `0.19.1` |
 | argus-quarry | `QUARRY_TAG` | `0.4.0` |
 | argus-forge | `FORGE_TAG` | `0.2.0` (`0.2.0-train` under `compose.train.yaml`) |
 | argus-proof | `PROOF_TAG` | `0.8.0` |
@@ -180,7 +180,7 @@ images land in **Upload**, a `.jsonl` lands in **Curate manifest**):
 - **Immich** — batch-caption an album on your [Immich](https://immich.app) photo server (`POST /immich/caption/stream`), optionally writing each caption back to the asset's description in Immich. Requires `IMMICH_URL` / `IMMICH_API_KEY` on the argus-lens server.
 - **Curate manifest** — upload a `manifest.jsonl` produced by `/curate` (`POST /caption/manifest`); each row's `target_profile` is applied per image. Images must be reachable at their `abs_path` (the shared `/data/images` mount).
 
-**Immich, end to end.** Pick an album and press **Caption album**; with **Write captions back to Immich** on, each caption becomes the asset's description and its tags become Immich tags (`PUT /api/assets/{id}`, `PUT /api/tags`, `PUT /api/tags/assets`). The API key needs `album.read`, `asset.download`, `asset.update`, `tag.create` and `tag.asset`. Here an album of fourteen public-domain and CC0 photos (twelve from argus-lightbox's demo set, two from the `/curate` sample) was captioned by the argus-lens 0.15.0 release on its default `hybrid:ram+florence2` backend:
+**Immich, end to end.** Pick an album and press **Caption album**; with **Write captions back to Immich** on, each caption becomes the asset's description and its tags become Immich tags (`PUT /api/assets/{id}`, `PUT /api/tags`, `PUT /api/tags/assets`). Lens 0.19 tags each description it writes `argus-lens`, and **Write to** says which assets a run may change: *empty descriptions and ones lens wrote* (lens's default), *only assets with no description* (for a repeat run that should touch only new uploads), or *every asset, a person's description too*, which asks before it runs. An asset a mode leaves alone is listed as skipped, with lens's reason. Descriptions from lens 0.18 or earlier carry no tag, so only the last mode replaces them. The API key needs `album.read`, `asset.read` (lens 0.19 reads each asset's description and tags before writing, and finds an album's assets by search), `asset.download`, `asset.update`, `tag.create` and `tag.asset`. Here an album of fourteen public-domain and CC0 photos (twelve from argus-lightbox's demo set, two from the `/curate` sample) was captioned by the argus-lens 0.15.0 release on its default `hybrid:ram+florence2` backend:
 
 ![The Immich tab: the album, the write-back toggle and fourteen captioned results](docs/images/immich-studio-caption.png)
 
@@ -432,7 +432,7 @@ Each package's own README and `docs/*.md` pages, and the suite's setup guides, a
 | `CURATOR_CACHE_HOST_DIR` | `~/.cache/argus_curator` | Host curator cache (detector models, scans) mounted into curator |
 | `INSIGHTFACE_DIR` | `~/.insightface` | Host InsightFace model dir mounted into curator |
 | `ARGUS_BACKEND` | `hybrid` | argus-lens captioning backend. `hybrid:wd14+openai-compat` = WD14 tags locally + prose from an Ollama/vLLM vision model |
-| `WD14_MODEL_REPO` | _(unset = `SmilingWolf/wd-vit-tagger-v3`)_ | WD14 v3 tagger for lens; `SmilingWolf/wd-eva02-large-tagger-v3` is the most accurate |
+| `WD14_MODEL_REPO` | _(unset = `SmilingWolf/wd-vit-tagger-v3`)_ | WD14 v3 tagger for lens; `SmilingWolf/wd-eva02-large-tagger-v3` is the most accurate. Lens 0.19 refuses a repo outside SmilingWolf's five pinned v3 taggers unless `WD14_MODEL_SHA256` and `WD14_TAGS_SHA256` give its files' SHA-256 |
 | `WD14_CACHE_DIR` | `~/.cache/wd14_tagger` | Host WD14 model cache mounted into lens (RW, so a new `WD14_MODEL_REPO` can download) |
 | `ARGUS_OPENAI_COMPAT_BASE_URL` / `ARGUS_OPENAI_COMPAT_MODEL` / `ARGUS_OPENAI_COMPAT_API_KEY` | _(unset)_ | Vision-model endpoint, model and optional key for lens's `openai-compat` prose stage, e.g. `http://<ollama-host>:11434/v1` + `qwen3-vl:8b` |
 | `ARGUS_OPENAI_COMPAT_PROMPT` | `detailed` | Prompt preset (`detailed`, `straightforward`, `descriptive`, `booru`, `count`) or literal text |
@@ -454,7 +454,7 @@ Each package's own README and `docs/*.md` pages, and the suite's setup guides, a
 | `ATLAS_RECIPES_DIR` | `./recipes` | Host dir of style recipes, mounted read-only at `/data/recipes` on argus-atlas for its CLI; no API route reads them |
 | `LENS_SOURCE_PATH` | `/data` | Root the caption page's folder picker browses on lens (`GET /folders`), and the fence for folder and manifest captioning. `/data` covers curator's exports, whose manifests lens captions; `/data/images` keeps captioning off the exports and the quarry pool |
 | `ARGUS_ALLOWED_BACKENDS` | `ARGUS_BACKEND` | Backends a caption request may switch lens to (comma-separated). Set it empty to allow any registered backend, including the hosted ones that send the image to a provider |
-| `ARGUS_ADMIN_TOKEN` | _(unset)_ | Bearer token for lens's `POST /admin/unload`, which argus-iris calls to free VRAM. Unset, the pinned lens 0.18 refuses the route (503) in its container, so iris can't evict it; a `LENS_TAG` older than 0.18 leaves it open to anyone who reaches lens |
+| `ARGUS_ADMIN_TOKEN` | _(unset)_ | Bearer token for lens's `POST /admin/unload`, which argus-iris calls to free VRAM. Unset, the pinned lens 0.19 refuses the route (503) on every bind address, so iris can't evict it; a `LENS_TAG` older than 0.18 leaves it open to anyone who reaches lens |
 | `CURATOR_TAG` / `LENS_TAG` / `QUARRY_TAG` / `FORGE_TAG` / `PROOF_TAG` / `ATLAS_TAG` / `DARKROOM_TAG` / `SURVEY_TAG` / `SIGHTLINE_TAG` / `MASK_TAG` / `OLLAMA_TAG` | the checked release for each (see [the table above](#whole-suite-in-one-stack-recommended)) | Image tag per backend on the default pull path. `latest` follows each repo's newest release |
 | `LENS_CORS_ORIGINS` | _(unset)_ | Comma-separated browser origins lens accepts. Unset means `http://localhost:3000` only, and lens refuses writes from any unlisted origin with a 403, so set this for a LAN or public studio. Keep localhost in the list |
 | `LENS_EXTRAS` | `server,local` | pip extras for a **source build** only (`-f compose.build.yaml`); ignored on the default pull path (`server,openai,replicate` for a cloud-only image) |
