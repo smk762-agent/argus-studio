@@ -4,6 +4,12 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-17
+
+### Fixed
+
+- **A release tag deploys the demo to production again.** The deploy's "CI passed on the tagged commit" gate runs before the checkout, but inherited the job's default working directory, `frontend/`, which doesn't exist yet. So the step couldn't start, and v0.7.0's production deploy failed. The gate now runs in the workspace, and `repoRules.test.ts` holds it there. No change to the app or the image.
+
 ## [0.7.0] - 2026-12-17
 
 ### Upgrading
@@ -399,7 +405,8 @@ Each step is explained in its entry below.
 
 First published image. It covers the caption page (`/`), curation (`/curate`), the provenance gallery (`/gallery`), training configs (`/forge`) and LoRA evaluation with HITL review (`/proof`), plus the `/docs` handbook. The suite `compose.yaml` runs the backends from published GHCR images, and API config is resolved at runtime rather than baked into the bundle (#71).
 
-[Unreleased]: https://github.com/smk762/argus-studio/compare/v0.7.0...HEAD
+[Unreleased]: https://github.com/smk762/argus-studio/compare/v0.7.1...HEAD
+[0.7.1]: https://github.com/smk762/argus-studio/compare/v0.7.0...v0.7.1
 [0.7.0]: https://github.com/smk762/argus-studio/compare/v0.6.0...v0.7.0
 [0.6.0]: https://github.com/smk762/argus-studio/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/smk762/argus-studio/compare/v0.4.0...v0.5.0
