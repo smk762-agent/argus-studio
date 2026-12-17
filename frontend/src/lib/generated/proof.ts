@@ -1,4 +1,4 @@
-// Generated from smk762/argus-proof@726c20e (0.9.1.dev22+g726c20e) schema/proof-wire.schema.json.
+// Generated from smk762/argus-proof@8b6f8a3 (0.9.1.dev32+g8b6f8a3) schema/proof-wire.schema.json.
 // Do not edit: change schema/pins.json and run `npm run wire:pull`.
 
 /**
