@@ -11,6 +11,7 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 Each step is explained in its entry below.
 
 - **Set the service tokens in `.env`:** `ARGUS_LENS_API_TOKEN`, `ARGUS_CURATOR_API_TOKEN`, `ARGUS_FORGE_API_TOKEN` and `ARGUS_PROOF_API_TOKEN`, plus `ARGUS_ADMIN_TOKEN` for lens 0.19. The pinned lens 0.19.1 and curator 0.27.0 refuse every write without theirs (503), and the studio's server, which adds them, can't read the suite file.
+- **`ARGUS_LENS_URL`, `ARGUS_CURATOR_URL`, `ARGUS_FORGE_URL` and `ARGUS_PROOF_URL` are now the server URLs** the studio's server sends writes to, not the browser's. Delete any older `.env` line that sets them to `http://localhost:810x` or a LAN address: compose then uses the services' names (`http://argus-lens:8100`). The browser's URLs are `ARGUS_*_BROWSER_URL`. A wrong value shows up as "argus-lens is unreachable from the studio server: check ARGUS_LENS_URL".
 - **Opened from another machine?** The frontend and every backend now bind to `127.0.0.1`. Set each `*_PUBLISH` (and `FRONTEND_PUBLISH`), or put them behind a reverse proxy, and list a DNS name the studio is served under in `ARGUS_STUDIO_TRUSTED_HOSTS`.
 - **GPU lock directory:** create `/run/argus-gpu` (`root:argus`, mode `2770`) on GPU hosts, and drop any `ARGUS_GPU_LOCK_DIR=/tmp/argus-gpu` from `.env`.
 - **NudeNet:** a `*_NUDENET_URL` left empty to switch NudeNet off must become `off`. The bundled detector is now 640m, so recheck any cutoff tuned on 320n.
