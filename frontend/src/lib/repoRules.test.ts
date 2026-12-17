@@ -363,6 +363,16 @@ describe("repo rules", () => {
     expect(add).toBeLessThan(changed);
   });
 
+  it.skipIf(!hasRepo)("wire-drift keeps DOCS_OPSEC_DENYLIST out of pulled-schema checks and reports pull failures", () => {
+    const drift = code(read(join(repo, ".github/workflows/wire-drift.yml")));
+    expect(drift).not.toContain("DOCS_OPSEC_DENYLIST:");
+    expect(drift).toContain("DOCS_OPSEC_DENYLIST_OPTIONAL:");
+    expect(drift).toMatch(/- id: pull[\s\S]*?continue-on-error: true/);
+    expect(drift).toMatch(/- id: check\s*\n\s*if:[^\n]*steps\.pull\.outcome == 'success'/);
+    expect(drift).toMatch(/- id: pr\s*\n\s*if:[^\n]*steps\.pull\.outcome == 'success'/);
+    expect(drift).toMatch(/if:[^\n]*steps\.pull\.outcome == 'failure' \|\| steps\.check\.outcome == 'failure'/);
+  });
+
   it("next.config.ts pins no headers, so the CSP stays per request", () => {
     // A static header cannot carry a per-request nonce (src/proxy.ts sets the policy).
     const config = read(join(frontend, "next.config.ts"));
