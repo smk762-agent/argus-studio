@@ -106,21 +106,68 @@ function initMethod(init: ts.ObjectLiteralExpression): string | null {
   return method;
 }
 
-/** A `fetch` that is not provably a GET: any `method` but the literal "GET". */
+function unwrap(expr: ts.Expression): ts.Expression {
+  while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+  return expr;
+}
+
+/** `Request` or `window.Request` / `globalThis.Request`: the constructor, not some other `Request`. */
+function isRequestConstructor(expr: ts.Expression): boolean {
+  if (ts.isIdentifier(expr)) return expr.text === "Request";
+  return ts.isPropertyAccessExpression(expr) && expr.name.text === "Request";
+}
+
+function isRequest(expr: ts.Expression): expr is ts.NewExpression {
+  return ts.isNewExpression(expr) && !!expr.expression && isRequestConstructor(expr.expression);
+}
+
+/** The method a `new Request(url, init)` sends. No init is GET; a spread or a named init could be anything. */
+function requestMethod(expr: ts.NewExpression): string | null {
+  const args = expr.arguments;
+  if (!args || args.some((arg) => ts.isSpreadElement(arg))) return null;
+  const init = args[1];
+  if (!init) return "GET";
+  if (!ts.isObjectLiteralExpression(init)) return null;
+  return initMethod(init);
+}
+
+/**
+ * A first argument fetch will treat as a GET URL: a string or template, or a `new Request` whose method
+ * is the literal GET (audit pack-argus-studio-3aeca43c29). An identifier could be a Request of any method.
+ */
+function provablyGet(arg: ts.Expression | undefined): boolean {
+  if (!arg || ts.isSpreadElement(arg)) return false;
+  const expr = unwrap(arg);
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr) || ts.isTemplateExpression(expr)) return true;
+  if (isRequest(expr)) return requestMethod(expr) === "GET";
+  return false;
+}
+
+/**
+ * A `fetch` that is not provably a GET. A spread argument (`fetch(...args)`) could carry any method, and
+ * so could a first argument that is not a URL (`fetch(new Request(u, { method: "DELETE" }))`, `fetch(req)`)
+ * when no init overrides it (audit pack-argus-studio-3aeca43c29). An init passed by name could too.
+ */
 function isWrite(call: ts.CallExpression): boolean {
   if (!isFetch(call)) return false;
+  if (call.arguments.some((arg) => ts.isSpreadElement(arg))) return true;
   const init = call.arguments[1];
-  if (!init) return false;
-  // An init passed by name could carry any method, so it counts as a write.
+  if (!init) return !provablyGet(call.arguments[0]);
   if (!ts.isObjectLiteralExpression(init)) return true;
   return initMethod(init) !== "GET";
 }
 
-/** The method of a write, or null when it is not known to be a literal (an init by name, a spread after it, …). */
+/** The method of a write, or null when it is not known to be a literal (an init by name, a spread, a Request of unknown method, …). */
 function methodOf(call: ts.CallExpression): string | null {
+  if (call.arguments.some((arg) => ts.isSpreadElement(arg))) return null;
   const init = call.arguments[1];
-  if (!init || !ts.isObjectLiteralExpression(init)) return null;
-  return initMethod(init);
+  if (init) return ts.isObjectLiteralExpression(init) ? initMethod(init) : null;
+  const url = call.arguments[0];
+  if (url && !ts.isSpreadElement(url)) {
+    const expr = unwrap(url);
+    if (isRequest(expr)) return requestMethod(expr);
+  }
+  return null;
 }
 
 /**
@@ -293,6 +340,12 @@ describe("write gate coverage", () => {
       export async function computed() { return fetch(u, { ["method"]: "DELETE" }); }
       export async function anyKey(k) { return fetch(u, { [k]: "POST" }); }
       export async function quotedGet() { return fetch(u, { "method": "GET" }); }
+      export async function viaRequest() { return fetch(new Request(u, { method: "DELETE" })); }
+      export async function viaSpread(args) { return fetch(...args); }
+      export async function requestGet() { return fetch(new Request(u)); }
+      export async function requestGetMethod() { return fetch(new Request(u, { method: "GET" })); }
+      export async function requestPost() { return fetch(new Request(u, { method: "POST" })); }
+      export async function byRequest(req) { return fetch(req); }
     `;
     expect(writersIn("x.ts", sample)).toEqual([
       { key: "x.ts gated", gated: true, confirmed: false },
@@ -309,6 +362,12 @@ describe("write gate coverage", () => {
       { key: "x.ts quoted", gated: false, confirmed: null },
       { key: "x.ts computed", gated: false, confirmed: false },
       { key: "x.ts anyKey", gated: false, confirmed: false },
+      // Audit pack-argus-studio-3aeca43c29: a Request or a spread argument can carry any method.
+      // `new Request(u)` and `new Request(u, { method: "GET" })` are GETs, so they are not writers.
+      { key: "x.ts viaRequest", gated: false, confirmed: false },
+      { key: "x.ts viaSpread", gated: false, confirmed: false },
+      { key: "x.ts requestPost", gated: false, confirmed: null },
+      { key: "x.ts byRequest", gated: false, confirmed: false },
     ]);
   });
 

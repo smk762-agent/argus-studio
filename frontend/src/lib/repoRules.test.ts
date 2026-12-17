@@ -32,12 +32,16 @@ function sources(dir: string, out: string[] = []): string[] {
 const hasRepo = existsSync(join(repo, "compose.yaml"));
 
 /**
- * The name of the call whose argument list holds position `at` directly (the innermost unclosed `(` to its left),
- * or null. `f(a, devMode())` gives "f"; `f(g(devMode()))` gives "g". Inside an object or array literal the value is
- * not a direct argument, so an unclosed `{` or `[` gives null: `f({ blur: devMode() })` and `f([devMode()])`.
+ * The name of the call whose argument list holds the call at `at` as its whole argument, or null. `at` is the
+ * start of that call. Only whitespace may sit between it and the preceding `(` or `,`, and only whitespace
+ * between its `)` and the following `,` or `)`, so `f(devMode())` gives "f" while `f(blur = devMode())`,
+ * `f(devMode() && x)` and `f(devMode() ? x : y)` give null: the value would escape into a larger expression
+ * (audit pack-argus-studio-162ec52d01). `f(g(devMode()))` gives "g". Inside an object or array literal the value
+ * is not a direct argument, so an unclosed `{` or `[` gives null: `f({ blur: devMode() })` and `f([devMode()])`.
  * `text` is the whole file, so a call wrapped one argument per line is still found (audit pack-argus-studio-12ec712342).
  */
 export function enclosingCall(text: string, at: number): string | null {
+  if (!callIsWholeArgument(text, at)) return null;
   let depth = 0;
   for (let j = at - 1; j >= 0; j -= 1) {
     const c = text[j];
@@ -48,6 +52,36 @@ export function enclosingCall(text: string, at: number): string | null {
     }
   }
   return null;
+}
+
+/**
+ * True when the call starting at `at` is one entire argument. The text back to the preceding `(` or `,`, and
+ * the text after the call's matching `)`, is only whitespace (audit pack-argus-studio-162ec52d01).
+ */
+function callIsWholeArgument(text: string, at: number): boolean {
+  const head = /^[A-Za-z_$][\w$]*\s*\(/.exec(text.slice(at));
+  if (!head) return false;
+  const openAt = at + head[0].length - 1;
+  let depth = 0;
+  let closeAt = -1;
+  for (let i = openAt; i < text.length; i += 1) {
+    const c = text[i];
+    if (c === "(" || c === "{" || c === "[") depth += 1;
+    else if (c === ")" || c === "}" || c === "]") {
+      depth -= 1;
+      if (depth === 0) {
+        closeAt = i;
+        break;
+      }
+    }
+  }
+  if (closeAt < 0) return false;
+  let left = at - 1;
+  while (left >= 0 && /\s/.test(text[left])) left -= 1;
+  if (left < 0 || (text[left] !== "," && text[left] !== "(")) return false;
+  let right = closeAt + 1;
+  while (right < text.length && /\s/.test(text[right])) right += 1;
+  return right < text.length && (text[right] === "," || text[right] === ")");
 }
 
 // curatorEnv's module specifier under any prefix (`@/lib/`, `~/`, `./`, `../lib/`, a nested alias) and with any
@@ -65,6 +99,13 @@ const ENV_IMPORT = new RegExp(
 // Audit pack-argus-studio-c3b2ed7425: a CommonJS `require(…curatorEnv…)` hands them all on too.
 const ENV_UNNAMED = new RegExp(
   String.raw`\bexport\s*\*\s*(?:as\s+[\w$]+\s*)?from\s*${ENV_PATH}|\b(?:import|require)\s*\(\s*${ENV_PATH}|\bimport\s+(?:[\w$]+\s*,\s*)?\*\s*as\s+[\w$]+\s+from\s*${ENV_PATH}`,
+  "g",
+);
+// Audit pack-argus-studio-d3665793ce: a default import (`import env from "…/curatorEnv"`, with or without a
+// `{…}` or `* as` after the name) hands every export over on that binding. `const { devMode: d } = env` and
+// `env["devMode"]()` have neither `.devMode` nor `devMode(` for the other scans. `import type` is erased.
+const ENV_DEFAULT = new RegExp(
+  String.raw`\bimport\s+(?!type\b)([A-Za-z_$][\w$]*)\s*(?:,\s*(?:\{[^}]*\}|\*\s*as\s+[A-Za-z_$][\w$]*))?\s*from\s*${ENV_PATH}`,
   "g",
 );
 
@@ -91,11 +132,42 @@ export function devModeReferences(text: string): number[] {
     // A re-export hands the accessor on under any name; an import may not rename it.
     if (m[1] === "export" || /\bdevMode\s+as\b/.test(m[2])) found.push(lineAt(m.index));
   }
+  // Blank the imports so the default binding's own name in `import env from …` is not a use of it.
+  const withoutDefaultImports = text.replace(ENV_DEFAULT, (imp) => imp.replace(/[^\n]/g, " "));
+  ENV_DEFAULT.lastIndex = 0;
+  for (const m of text.matchAll(ENV_DEFAULT)) {
+    const line = lineAt(m.index);
+    if (found.includes(line)) continue;
+    if (defaultBindingReachesDevMode(withoutDefaultImports, m[1])) found.push(line);
+  }
   if (!imports) return found;
   // Blank the imports (keeping their newlines) so their specifiers are not read as references.
   const body = text.replace(ENV_IMPORT, (imp) => imp.replace(/[^\n]/g, " "));
   for (const m of body.matchAll(/(?<![\w$.])devMode\b(?!\s*\()/g)) found.push(lineAt(m.index));
   return found;
+}
+
+/**
+ * True when `name`, a default import of curatorEnv, is used as anything but `name.someOtherExport`:
+ * a destructure, a pass of the module, `name.devMode`, or `name["devMode"]` (audit pack-argus-studio-d3665793ce).
+ */
+function defaultBindingReachesDevMode(body: string, name: string): boolean {
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const m of body.matchAll(new RegExp(String.raw`(?<![\w$.])${escaped}\b`, "g"))) {
+    const after = body.slice(m.index + name.length);
+    const member = /^\s*(?:\??\.)\s*([A-Za-z_$][\w$]*)/.exec(after);
+    if (member) {
+      if (member[1] === "devMode") return true;
+      continue;
+    }
+    const computed = /^\s*(?:\?\.)?\s*\[\s*(['"`])([^'"`]*)\1\s*\]/.exec(after);
+    if (computed) {
+      if (computed[2] === "devMode") return true;
+      continue;
+    }
+    return true;
+  }
+  return false;
 }
 
 /** Each service of a compose file (comments already dropped), by name: the text of its block. */
@@ -344,6 +416,19 @@ describe("enclosingCall", () => {
     expect(enclosingCall(stray, at(stray))).toBe("nsfwBlur");
     expect(enclosingCall("function f() {\n  return devMode();\n}", at("function f() {\n  return devMode();\n}"))).toBeNull();
   });
+
+  // Audit pack-argus-studio-162ec52d01: a larger expression in the same argument slot is not the call itself.
+  it("gives null when devMode() is only part of the argument", () => {
+    for (const line of [
+      "offeredPolicies(p, c, blur = devMode())",
+      "offeredPolicies(p, c, devMode() && nsfwBlur(true))",
+      "offeredPolicies(p, c, devMode() ? x : setBlur(false))",
+    ]) {
+      expect(enclosingCall(line, at(line)), line).toBeNull();
+    }
+    const stillWhole = "offeredPolicies(p, c, devMode(), x)";
+    expect(enclosingCall(stillWhole, at(stillWhole))).toBe("offeredPolicies");
+  });
 });
 
 describe("sources", () => {
@@ -410,6 +495,19 @@ describe("devModeReferences", () => {
     expect(devModeReferences('import { devMode } from "./curatorEnv.mjs";\nconst x = devMode;')).toEqual([2]);
     expect(devModeReferences('export * from "@/lib/curatorEnv.js";')).toEqual([1]);
     expect(devModeReferences('const o = require("./otherEnv");\nimport { devMode as d } from "./curatorEnvX";')).toEqual([]);
+  });
+
+  // Audit pack-argus-studio-d3665793ce: a bare default import hid the accessor.
+  it("sees devMode taken off a default import", () => {
+    expect(devModeReferences('import env from "./curatorEnv";\nconst { devMode: d } = env;\nnsfwBlur(d());')).toEqual([1]);
+    expect(devModeReferences('import env from "@/lib/curatorEnv";\nnsfwBlur(env["devMode"]());')).toEqual([1]);
+    expect(devModeReferences("import env from './curatorEnv';\nnsfwBlur(env['devMode']());")).toEqual([1]);
+    expect(devModeReferences('import env, { lensUrl } from "./curatorEnv";\nconst { devMode: d } = env;')).toEqual([1]);
+    expect(devModeReferences('import env from "./curatorEnv";\nenv.devMode();')).toEqual([1]);
+    expect(devModeReferences('import env from "./curatorEnv";\nuseX(env);')).toEqual([1]);
+    expect(devModeReferences('import env from "./curatorEnv";\nenv.lensUrl();\nenv["lensUrl"]();')).toEqual([]);
+    expect(devModeReferences('import env from "./otherEnv";\nconst { devMode: d } = env;')).toEqual([]);
+    expect(devModeReferences('import type Env from "./curatorEnv";')).toEqual([]);
   });
 });
 

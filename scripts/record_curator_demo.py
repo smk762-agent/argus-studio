@@ -22,8 +22,8 @@ frontend/src/lib/curatorSampleThumbs.ts (read by lib/curatorSample.ts) so
 the demo can give each <img> an explicit width and height. It refuses to record a
 scan where a passing frame lacks a SingGuard verdict under any of the five
 policies (a failed remote check): record again rather than patch. If the
-stream drops, the scan goes on in curator and the recorder waits for it
-through GET /scans. Stdlib only.
+stream drops or closes before a complete, error or cancelled event, the scan
+goes on in curator and the recorder waits for it through GET /scans. Stdlib only.
 """
 
 from __future__ import annotations
@@ -241,8 +241,9 @@ def run_scan(base: str, body: bytes, headers: dict[str, str], *, poll_s: float =
     """Run the scan over ``POST /scan/folder/stream`` and return its ScanSummary.
 
     A full scan with SingGuard at one worker takes around 25 minutes. The stream's progress events keep the
-    connection busy, and if it drops anyway the scan goes on in curator, so the recorder then waits for it through
-    ``GET /scans`` and reads the finished summary (:func:`wait_for_scan`) instead of losing the run.
+    connection busy. If it drops, or the server closes it before a ``complete``, ``error`` or ``cancelled``
+    event, the scan goes on in curator, so the recorder then waits for it through ``GET /scans`` and reads the
+    finished summary (:func:`wait_for_scan`) instead of losing the run (audit pack-argus-studio-da1e58c268).
     """
     try:
         with open_http(f"{base}/scan/folder/stream", timeout=600, data=body, headers=headers) as resp:
@@ -256,7 +257,8 @@ def run_scan(base: str, body: bytes, headers: dict[str, str], *, poll_s: float =
             raise
         print(f"scan stream dropped ({type(exc).__name__}); waiting for the scan in curator")
         return wait_for_scan(base, poll_s=poll_s)
-    raise SystemExit("scan stream ended without a result")
+    print("scan stream ended without a result; waiting for the scan in curator")
+    return wait_for_scan(base, poll_s=poll_s)
 
 
 def wait_for_scan(base: str, *, poll_s: float = 15.0, sleep=time.sleep) -> dict:
