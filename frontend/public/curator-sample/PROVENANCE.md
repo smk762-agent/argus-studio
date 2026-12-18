@@ -2,9 +2,10 @@
 
 The 50 images behind the static `/curate` demo come from two places:
 
-- **14 real photographs** from [PD12M](https://huggingface.co/datasets/Spawning/PD12M), every one released
-  **CC0**, found and fetched through argus-quarry's archive index on 2026-11-21 (sports: handball, volleyball,
-  cross-country skiing, athletics);
+- **10 unaltered photographs** from [PD12M](https://huggingface.co/datasets/Spawning/PD12M), whose *image
+  copyright* PD12M records as **CC0**, found and fetched through argus-quarry's archive index on 2026-11-21
+  (sports: handball, volleyball, cross-country skiing, athletics), plus **4 derived files** from those
+  photographs (the near duplicate and three rejects);
 - **36 synthetic frames** from argus-cull's demo set: five fictional adults rendered with SDXL and InstantID
   for Cull's own demo, shared with Studio so both pages show the same guard cases. Their recipe, prompts and
   checks are in argus-cull's
@@ -81,10 +82,11 @@ them. The people are fictional, written as adults of 27 to 30; none depicts a re
 
 ## The people
 
-The people in these photos are real athletes photographed in public competition, released by their
-photographers or institutions under CC0. The demo shows what the curator reads from the frames (clusters,
-MiVOLO age bands, ratings); it names no one. The
-synthetic people are fictional and have no names.
+The people in these photos are real athletes photographed in public competition. CC0, as PD12M records it,
+waives the photographers' or institutions' copyright in the image files. It does not release the athletes'
+likeness, publicity or privacy rights, and this demo has no consent from them for publication or for the
+face clusters and MiVOLO age and gender reads the page shows. The demo names no one. The synthetic people
+are fictional and have no names.
 
 ## The recorded scan
 
@@ -164,7 +166,16 @@ What it found is what the page shows:
 - **The synthetic frames:** argus-cull's demo set, made with CyberRealistic XL Desire v2.0 (CreativeML Open
   RAIL-M) and InstantID (Apache-2.0; its InsightFace antelopev2 face encoder has non-commercial research
   weights), so they are for this non-commercial demo only. See argus-cull's provenance for the full recipe.
-- **The photographs:** CC0, as PD12M records each one (Spawning's PD12M keeps only CC0 and Public Domain Mark
-  images). No attribution is required; the institution is named above as a courtesy.
-- **Derived frames** (the photo near duplicate and the three photo rejects) are released under CC0 too.
-- **The shipped thumbnails and `scan.json`:** the bundle as a whole is **not** CC0. The 10 photograph thumbnails and 4 derived photo thumbnails (14 total) are CC0, matching their PD12M sources; the 36 synthetic-derived thumbnails inherit the non-commercial demo restriction of their upstream models (CyberRealistic XL Desire v2.0 under CreativeML Open RAIL-M and InstantID's InsightFace `antelopev2` non-commercial research weights) and are for this non-commercial demo only. `scan.json` is recorded curator metadata derived from both subsets and ships as demo data alongside them.
+- **The photographs:** the image copyright is CC0, as PD12M records each one (Spawning's PD12M keeps only CC0
+  and Public Domain Mark images). No attribution is required for that copyright; the institution is named
+  above as a courtesy. CC0 does not clear the depicted athletes' likeness, and it is not consent for the
+  face clusters or age and gender reads shipped with these frames.
+- **Derived frames** (the photo near duplicate and the three photo rejects) have the same copyright status as
+  the photographs they were made from. The same likeness limit applies.
+- **The shipped thumbnails and `scan.json`:** the bundle as a whole is **not** CC0-clear. The copyright in the
+  10 photograph thumbnails and 4 derived photo thumbnails (14 total) is CC0, matching their PD12M sources; that
+  does not clear the athletes' likeness or the biometric-derived clusters and age reads. The 36 synthetic-derived
+  thumbnails inherit the non-commercial demo restriction of their upstream models (CyberRealistic XL Desire v2.0
+  under CreativeML Open RAIL-M and InstantID's InsightFace `antelopev2` non-commercial research weights) and are
+  for this non-commercial demo only. `scan.json` is recorded curator metadata derived from both subsets and ships
+  as demo data alongside them.

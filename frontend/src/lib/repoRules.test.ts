@@ -39,11 +39,16 @@ const hasRepo = existsSync(join(repo, "compose.yaml"));
  * (audit pack-argus-studio-162ec52d01). `f(g(devMode()))` gives "g". Inside an object or array literal the value
  * is not a direct argument, so an unclosed `{` or `[` gives null: `f({ blur: devMode() })` and `f([devMode()])`.
  * `text` is the whole file, so a call wrapped one argument per line is still found (audit pack-argus-studio-12ec712342).
+ * Brackets inside strings, templates, comments and regex literals are not counted, so `f(g(")", devMode()))`
+ * is "g" rather than "f" (audit pack-argus-studio-d5f354c006). A regex after a keyword or a spread counts
+ * too (`return /)/`, `.../)/`): whitespace or a comment before the slash is not part of the keyword.
  */
 export function enclosingCall(text: string, at: number): string | null {
-  if (!callIsWholeArgument(text, at)) return null;
+  const literal = literalMask(text);
+  if (!callIsWholeArgument(text, at, literal)) return null;
   let depth = 0;
   for (let j = at - 1; j >= 0; j -= 1) {
+    if (literal[j]) continue;
     const c = text[j];
     if (c === ")" || c === "}" || c === "]") depth += 1;
     else if (c === "(" || c === "{" || c === "[") {
@@ -55,16 +60,152 @@ export function enclosingCall(text: string, at: number): string | null {
 }
 
 /**
+ * 1 where `text[i]` is a comment (not a token). 2 where it is a string, template text, or regex, a primary
+ * expression, so a following slash is division. Either value is outside the code `enclosingCall` counts.
+ */
+function literalMask(text: string): Uint8Array {
+  const mask = new Uint8Array(text.length);
+  scanCode(text, mask, 0, text.length, false);
+  return mask;
+}
+
+function scanCode(text: string, mask: Uint8Array, i: number, end: number, stopOnBrace: boolean): number {
+  let brace = 0;
+  while (i < end) {
+    const c = text[i];
+    if (c === "/" && text[i + 1] === "/") {
+      const start = i;
+      i += 2;
+      while (i < end && text[i] !== "\n") i += 1;
+      mask.fill(1, start, i);
+      continue;
+    }
+    if (c === "/" && text[i + 1] === "*") {
+      const start = i;
+      i += 2;
+      while (i + 1 < end && !(text[i] === "*" && text[i + 1] === "/")) i += 1;
+      i = Math.min(end, i + 2);
+      mask.fill(1, start, i);
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      i = scanQuoted(text, mask, i, end, c);
+      continue;
+    }
+    if (c === "`") {
+      i = scanTemplate(text, mask, i, end);
+      continue;
+    }
+    if (c === "/" && regexCanStart(text, i, mask)) {
+      i = scanRegex(text, mask, i, end);
+      continue;
+    }
+    if (c === "{") brace += 1;
+    else if (c === "}") {
+      if (brace === 0 && stopOnBrace) return i;
+      if (brace > 0) brace -= 1;
+    }
+    i += 1;
+  }
+  return i;
+}
+
+function scanQuoted(text: string, mask: Uint8Array, i: number, end: number, q: string): number {
+  const start = i;
+  i += 1;
+  while (i < end) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === q || text[i] === "\n") {
+      if (text[i] === q) i += 1;
+      break;
+    }
+    i += 1;
+  }
+  mask.fill(2, start, i);
+  return i;
+}
+
+function scanTemplate(text: string, mask: Uint8Array, i: number, end: number): number {
+  mask[i] = 2;
+  i += 1;
+  while (i < end) {
+    if (text[i] === "\\") {
+      mask[i] = 2;
+      if (i + 1 < end) mask[i + 1] = 2;
+      i += 2;
+      continue;
+    }
+    if (text[i] === "`") {
+      mask[i] = 2;
+      return i + 1;
+    }
+    if (text[i] === "$" && text[i + 1] === "{") {
+      mask[i] = 2;
+      mask[i + 1] = 2;
+      i = scanCode(text, mask, i + 2, end, true);
+      if (i < end && text[i] === "}") {
+        mask[i] = 2;
+        i += 1;
+      }
+      continue;
+    }
+    mask[i] = 2;
+    i += 1;
+  }
+  return i;
+}
+
+function scanRegex(text: string, mask: Uint8Array, i: number, end: number): number {
+  const start = i;
+  i += 1;
+  let cls = false;
+  while (i < end) {
+    if (text[i] === "\\") {
+      i += 2;
+      continue;
+    }
+    if (text[i] === "[") cls = true;
+    else if (text[i] === "]") cls = false;
+    else if (text[i] === "/" && !cls) {
+      i += 1;
+      break;
+    } else if (text[i] === "\n") break;
+    i += 1;
+  }
+  mask.fill(2, start, i);
+  return i;
+}
+
+function regexCanStart(text: string, slashAt: number, mask: Uint8Array): boolean {
+  let j = slashAt - 1;
+  // Comments are not tokens. `return /* ) */ /re/` and `.../* ) */ /re/` are still regexes.
+  while (j >= 0 && (/\s/.test(text[j]) || mask[j] === 1)) j -= 1;
+  if (j < 0) return true;
+  // `${/re/}` masks the `{`, which still starts an expression. Any other masked character is a string,
+  // template, or regex, and the slash after that primary is division (`"x" / 2`, `/a/ / 2`).
+  if (mask[j] === 2 && !(j > 0 && text[j] === "{" && text[j - 1] === "$")) return false;
+  // `.../re/` spreads a regex. One dot is member access, and the slash after it is division.
+  if (j >= 2 && text[j] === "." && text[j - 1] === "." && text[j - 2] === ".") return true;
+  if ("(,=:!&|?{};[~+-*%^<>".includes(text[j])) return true;
+  // Match the keyword itself. The token ends at `j`, so `return /re/` still matches, and `obj.return / 2` does not.
+  return /(?:^|[^\w$.])(return|throw|case|else|do|typeof|void|delete|in|of|await|yield)$/.test(text.slice(0, j + 1));
+}
+
+/**
  * True when the call starting at `at` is one entire argument. The text back to the preceding `(` or `,`, and
  * the text after the call's matching `)`, is only whitespace (audit pack-argus-studio-162ec52d01).
  */
-function callIsWholeArgument(text: string, at: number): boolean {
+function callIsWholeArgument(text: string, at: number, literal: Uint8Array): boolean {
   const head = /^[A-Za-z_$][\w$]*\s*\(/.exec(text.slice(at));
   if (!head) return false;
   const openAt = at + head[0].length - 1;
   let depth = 0;
   let closeAt = -1;
   for (let i = openAt; i < text.length; i += 1) {
+    if (literal[i]) continue;
     const c = text[i];
     if (c === "(" || c === "{" || c === "[") depth += 1;
     else if (c === ")" || c === "}" || c === "]") {
@@ -77,10 +218,10 @@ function callIsWholeArgument(text: string, at: number): boolean {
   }
   if (closeAt < 0) return false;
   let left = at - 1;
-  while (left >= 0 && /\s/.test(text[left])) left -= 1;
+  while (left >= 0 && (/\s/.test(text[left]) || literal[left])) left -= 1;
   if (left < 0 || (text[left] !== "," && text[left] !== "(")) return false;
   let right = closeAt + 1;
-  while (right < text.length && /\s/.test(text[right])) right += 1;
+  while (right < text.length && (/\s/.test(text[right]) || literal[right])) right += 1;
   return right < text.length && (text[right] === "," || text[right] === ")");
 }
 
@@ -152,9 +293,17 @@ export function devModeReferences(text: string): number[] {
  * a destructure, a pass of the module, `name.devMode`, or `name["devMode"]` (audit pack-argus-studio-d3665793ce).
  */
 function defaultBindingReachesDevMode(body: string, name: string): boolean {
-  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  for (const m of body.matchAll(new RegExp(String.raw`(?<![\w$.])${escaped}\b`, "g"))) {
-    const after = body.slice(m.index + name.length);
+  if (!name) return false;
+  let from = 0;
+  while (from <= body.length - name.length) {
+    const at = body.indexOf(name, from);
+    if (at < 0) return false;
+    from = at + 1;
+    const prev = at > 0 ? body[at - 1] : "";
+    if (prev !== "" && /[\w$.]/.test(prev)) continue;
+    const next = at + name.length < body.length ? body[at + name.length] : "";
+    if (next !== "" && /\w/.test(next)) continue;
+    const after = body.slice(at + name.length);
     const member = /^\s*(?:\??\.)\s*([A-Za-z_$][\w$]*)/.exec(after);
     if (member) {
       if (member[1] === "devMode") return true;
@@ -449,6 +598,44 @@ describe("enclosingCall", () => {
     }
     const stillWhole = "offeredPolicies(p, c, devMode(), x)";
     expect(enclosingCall(stillWhole, at(stillWhole))).toBe("offeredPolicies");
+  });
+
+  // Audit pack-argus-studio-d5f354c006: a bracket inside a literal must not shift the depth count.
+  it("ignores brackets inside a string, template, comment or regex", () => {
+    const hidden = 'offeredPolicies(p, nsfwBlur(")", devMode()))';
+    expect(enclosingCall(hidden, at(hidden))).toBe("nsfwBlur");
+    const paren = 'offeredPolicies("(", devMode())';
+    expect(enclosingCall(paren, at(paren))).toBe("offeredPolicies");
+    const tmpl = "offeredPolicies(p, nsfwBlur(`)`, devMode()))";
+    expect(enclosingCall(tmpl, at(tmpl))).toBe("nsfwBlur");
+    const commented = "offeredPolicies(p, nsfwBlur(/*)*/ devMode()))";
+    expect(enclosingCall(commented, at(commented))).toBe("nsfwBlur");
+    const re = "offeredPolicies(p, nsfwBlur(/)/, devMode()))";
+    expect(enclosingCall(re, at(re))).toBe("nsfwBlur");
+    // `return /re/` and `.../re/` are regexes. The space keeps the keyword off the slash, and a `)` inside one
+    // must not make the nested call look like an argument of offeredPolicies.
+    const returned = "offeredPolicies(p, nsfwBlur(() => {\n  return /)/;\n}, devMode()))";
+    expect(enclosingCall(returned, at(returned))).toBe("nsfwBlur");
+    const spread = "offeredPolicies(p, nsfwBlur(.../)/, devMode()))";
+    expect(enclosingCall(spread, at(spread))).toBe("nsfwBlur");
+    // A comment is not a token, so it must not hide the keyword or the spread from the slash.
+    const block = "offeredPolicies(p, nsfwBlur(() => {\n  return /*)*/ /)/;\n}, devMode()))";
+    expect(enclosingCall(block, at(block))).toBe("nsfwBlur");
+    const lined = "offeredPolicies(p, nsfwBlur(() => {\n  return // )\n  /)/;\n}, devMode()))";
+    expect(enclosingCall(lined, at(lined))).toBe("nsfwBlur");
+    const spreadComment = "offeredPolicies(p, nsfwBlur(.../*)*/ /)/, devMode()))";
+    expect(enclosingCall(spreadComment, at(spreadComment))).toBe("nsfwBlur");
+    const kept = "offeredPolicies(rows.filter((v) => { return /^\\d+(\\d+)*/.test(v); }), devMode())";
+    expect(enclosingCall(kept, at(kept))).toBe("offeredPolicies");
+    // `obj.return / 2` and `a /*c*/ / 2` are division. `/a*/ / 2` divides a regex. `${/[)]/}` is a regex.
+    const prop = "offeredPolicies(obj.return / 2, devMode())";
+    expect(enclosingCall(prop, at(prop))).toBe("offeredPolicies");
+    const commentedDiv = "offeredPolicies(a /*)*/ / 2, devMode())";
+    expect(enclosingCall(commentedDiv, at(commentedDiv))).toBe("offeredPolicies");
+    const divided = "offeredPolicies(p, nsfwBlur(() => { return /a*/ / 2; }, devMode()))";
+    expect(enclosingCall(divided, at(divided))).toBe("nsfwBlur");
+    const tmplRe = "offeredPolicies(p, nsfwBlur(`${/[)]/}`, devMode()))";
+    expect(enclosingCall(tmplRe, at(tmplRe))).toBe("nsfwBlur");
   });
 });
 

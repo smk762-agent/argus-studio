@@ -120,6 +120,14 @@ the base stack still runs on CPU-only machines.
 docker compose -f compose.yaml -f compose.gpu.yaml --profile full up
 ```
 
+Before the first GPU `up`, create the lock directory or Docker bind-creates
+`/run/argus-gpu` as root-owned and the non-root lens container cannot take a lease:
+
+```bash
+echo 'd /run/argus-gpu 2770 root argus -' | sudo tee /etc/tmpfiles.d/argus-gpu.conf
+sudo systemd-tmpfiles --create /etc/tmpfiles.d/argus-gpu.conf
+```
+
 **Live training from `/forge`** (optional, a trusted GPU host only): layer
 `compose.train.yaml`. It runs argus-forge's `-train` image (torch + kohya
 sd-scripts) on the GPU and switches its demo-safe default off. `/forge` then
@@ -176,7 +184,7 @@ images land in **Upload**, a `.jsonl` lands in **Curate manifest**):
   # or: LENS_SOURCE_PATH=/path/to/images argus-lens serve --cors
   ```
 
-  In the suite compose this is preset to `/data/images` (`DATASET_DIR`). You can also type a path manually if browsing is disabled.
+  In the suite compose this is preset to `/data` (`LENS_SOURCE_PATH`). That fence covers the dataset at `/data/images`, curator's exports at `/data/out` and the quarry pool at `/data/quarry`, so folder captioning and `GET /folders` can see all three. Set `LENS_SOURCE_PATH=/data/images` to keep captioning off the exports and the pool. You can also type a path manually if browsing is disabled.
 - **Immich** — batch-caption an album on your [Immich](https://immich.app) photo server (`POST /immich/caption/stream`), optionally writing each caption back to the asset's description in Immich. Requires `IMMICH_URL` / `IMMICH_API_KEY` on the argus-lens server.
 - **Curate manifest** — upload a `manifest.jsonl` produced by `/curate` (`POST /caption/manifest`); each row's `target_profile` is applied per image. Images must be reachable at their `abs_path` (the shared `/data/images` mount).
 
@@ -384,6 +392,10 @@ lens, curator, forge or proof goes to the studio's own server instead, at
 `/api/svc/<service>/…`, which forwards it to the service's server URL
 (`ARGUS_LENS_URL` and so on) with that service's token added, so the token never
 reaches the browser ([ADR 0016](docs/adr/0016-writes-to-token-guarded-services-go-through-the-studio-server.md)).
+Darkroom and atlas writes go straight from the browser to those backends.
+Darkroom refuses a cross-site write; proof's own server still accepts every CORS
+origin and does not refuse cross-site writes, so the studio hop is what checks
+`Origin` on the proof writes it forwards.
 
 Argus Studio is a thin frontend-only wrapper. It sends JSON requests to the `argus-lens` and `argus-curator` HTTP servers and renders results. No backend code lives in this repo — the suite `compose.yaml` runs the backends from published GHCR images by default (or builds them from their sibling repositories when you layer `compose.build.yaml`).
 
@@ -419,7 +431,7 @@ Each package's own README and `docs/*.md` pages, and the suite's setup guides, a
 | `ARGUS_PLAIN_HTTP_KEY_HOSTS` | compose: the four services' names | Hosts the studio's server may send a token to over plain http, beyond loopback (`host` or `host:port`, comma-separated) |
 | `ARGUS_STUDIO_TRUSTED_HOSTS` | _(empty)_ | Host names (no port) the studio is browsed by, when that isn't `localhost` or an IP address: the studio's server forwards a write only from its own page, and refuses a DNS name it isn't given here, against DNS rebinding |
 | `ARGUS_CSP` | `enforce` | The nonce-based Content-Security-Policy on every page: `enforce`, `report-only` (logs violations to the console) or `off`. X-Frame-Options, nosniff and Referrer-Policy are sent in every mode |
-| `DEVMODE` (or `ARGUS_DEVMODE`, which wins) | _(unset)_ | Offers SingGuard's `adult-*` policies on `/curate` and `/darkroom`, lets curator and darkroom delete anything (darkroom's Delete record / Delete everything), and lets `/proof` purge runs. Every delete still asks first. `ARGUS_DEVMODE` is read first, so `ARGUS_DEVMODE=0` turns off a `DEVMODE=1`. `CURATOR_DEVMODE=0` / `DARKROOM_DEVMODE=0` / `PROOF_DEVMODE=0` keep the policies without that service's deletes. Proof accepts every origin and doesn't refuse cross-site writes yet, so keep `PROOF_DEVMODE=0` if the browser visits other sites ([ADR 0015](docs/adr/0015-loopback-stops-the-network-not-the-browser.md)) |
+| `DEVMODE` (or `ARGUS_DEVMODE`, which wins) | _(unset)_ | Offers SingGuard's `adult-*` policies on `/curate` and `/darkroom`, and lets curator and darkroom delete anything (darkroom's Delete record / Delete everything). Every delete still asks first. `ARGUS_DEVMODE` is read first, so `ARGUS_DEVMODE=0` turns off a `DEVMODE=1`. `CURATOR_DEVMODE=0` / `DARKROOM_DEVMODE=0` keep the policies without that service's deletes. `/proof`'s purge does not follow this switch: set `PROOF_DEVMODE=1` to open it. Proof accepts every origin and doesn't refuse cross-site writes yet, so leave `PROOF_DEVMODE=0` if the browser visits other sites ([ADR 0015](docs/adr/0015-loopback-stops-the-network-not-the-browser.md)) |
 | `CURATOR_ALLOW_MOVE` / `CURATOR_ALLOW_DELETE` | _(commented out)_ | Let the curator `move` source images on export / delete any selected image. Uncomment them in `compose.yaml` |
 | `ARGUS_CURATOR_UI_MODE` | `demo` | `demo` (bundled sample, no backend) or `live` (real scans/exports) |
 | `ARGUS_FORGE_UI_MODE` | curator mode | `/forge`'s own mode: `live` renders configs from real exports via argus-forge |
@@ -490,7 +502,7 @@ from it. Two setups work:
   so on for `CURATOR_`, `QUARRY_SERVER_`, `FORGE_`, `PROOF_`, `ATLAS_` and
   `SURVEY_`), set each `ARGUS_*_BROWSER_URL` to `http://203.0.113.10:<port>`,
   and add the studio's origin to each `*_CORS_ORIGINS`. Anyone on that network can then call the backends directly.
-  Never set `DEVMODE` on such a stack. Note that curator still permits **Delete under-18 exposed** (`POST /scan/{id}/delete`) even without `CURATOR_ALLOW_DELETE` or `DEVMODE` (images ≥ 0.26 require `ARGUS_CURATOR_API_TOKEN` for writes), and set `ARGUS_ADMIN_TOKEN` before publishing `argus-lens` (`LENS_TAG` 0.19.1 refuses `POST /admin/unload` with 503 when unset; pins older than 0.18 leave it open).
+  Never set `DEVMODE` on such a stack. Leave `CURATOR_ALLOW_DELETE`, `CURATOR_ALLOW_MOVE` and `ATLAS_ALLOW_BAKE` off: with them on, anyone on the LAN can delete or move curator's files, or bake maps on the GPU. Set `ARGUS_ADMIN_TOKEN` before publishing `argus-lens` (`LENS_TAG` 0.19.1 refuses `POST /admin/unload` with 503 when unset; pins older than 0.18 leave it open). Note that curator still permits **Delete under-18 exposed** (`POST /scan/{id}/delete`) even without `CURATOR_ALLOW_DELETE` or `DEVMODE` (images ≥ 0.26 require `ARGUS_CURATOR_API_TOKEN` for writes).
 
 Loopback stops the network, not a page in your own browser. Lens, curator, forge
 and darkroom refuse a cross-site write and a DNS-rebound host (argus-cortex's
