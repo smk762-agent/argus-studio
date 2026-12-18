@@ -4,6 +4,10 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Changed
+
+- **The cortex and proof wire pins move to `dev` HEAD** (#374). Proof's report gains `leak`, its training-face leak check (how close each output face comes to a real person in the training set), and its gate gains `max_leak`. Studio's report type accepts `leak` but doesn't show it yet; reports from proof 0.9.0 and older don't carry it.
+
 ## [0.7.1] - 2026-12-17
 
 ### Fixed
