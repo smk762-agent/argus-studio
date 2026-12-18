@@ -4,6 +4,10 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Security
+
+- **The public `/curate` sample no longer ships photographs of real athletes, or the face clusters and age and gender reads curator made from them.** The 36 synthetic frames stay. The builder no longer fetches the photographs, so a later re-record does not put them back (ADR 0018).
+
 ### Changed
 
 - **The cortex and proof wire pins move to `dev` HEAD** (#374). Proof's report gains `leak`, its training-face leak check (how close each output face comes to a real person in the training set), and its gate gains `max_leak`. Studio's report type accepts `leak` but doesn't show it yet; reports from proof 0.9.0 and older don't carry it.

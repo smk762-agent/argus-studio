@@ -342,10 +342,10 @@ npx serve out               # or any static file server, to preview
 
 Every page renders from bundled recorded output and says so: `/` replays one
 real argus-lens caption run, `/curate` replays a recorded argus-curator 0.27.0
-scan of 50 images (14 CC0 sports photos from PD12M, fetched through
-argus-quarry, and 36 of argus-cull's synthetic demo frames), built by
+scan of 36 synthetic frames from argus-cull's demo set (photographs of real
+people are not in the bundle; see its `PROVENANCE.md`), built by
 `scripts/make_curator_sample.py` (`public/curator-sample/`, written by
-`scripts/record_curator_demo.py`; see its `PROVENANCE.md`), `/forge`
+`scripts/record_curator_demo.py`), `/forge`
 builds kohya configs in the browser, `/atlas` browses seven recorded argus-atlas
 jobs (one per style) from the Iceland bake at chunk zoom 8 that argus-realms
 serves at https://atlas.dragonhound.dev
