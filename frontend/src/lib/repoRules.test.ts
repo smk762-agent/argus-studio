@@ -40,7 +40,8 @@ const hasRepo = existsSync(join(repo, "compose.yaml"));
  * is not a direct argument, so an unclosed `{` or `[` gives null: `f({ blur: devMode() })` and `f([devMode()])`.
  * `text` is the whole file, so a call wrapped one argument per line is still found (audit pack-argus-studio-12ec712342).
  * Brackets inside strings, templates, comments and regex literals are not counted, so `f(g(")", devMode()))`
- * is "g" rather than "f" (audit pack-argus-studio-d5f354c006).
+ * is "g" rather than "f" (audit pack-argus-studio-d5f354c006). A regex after a keyword or a spread counts
+ * too (`return /)/`, `.../)/`): the space before the slash is not part of the keyword.
  */
 export function enclosingCall(text: string, at: number): string | null {
   const literal = literalMask(text);
@@ -179,8 +180,11 @@ function regexCanStart(text: string, slashAt: number): boolean {
   let j = slashAt - 1;
   while (j >= 0 && /\s/.test(text[j])) j -= 1;
   if (j < 0) return true;
+  // `.../re/` spreads a regex. One dot is member access, and the slash after it is division.
+  if (j >= 2 && text[j] === "." && text[j - 1] === "." && text[j - 2] === ".") return true;
   if ("(,=:!&|?{};[~+-*%^<>".includes(text[j])) return true;
-  return /(?:^|[^\w$])(return|throw|case|else|do|typeof|void|delete|in|of|await|yield)$/.test(text.slice(0, slashAt));
+  // Match the keyword itself. `text` up to the slash still has the space in `return /re/`, so the token ends at `j`.
+  return /(?:^|[^\w$])(return|throw|case|else|do|typeof|void|delete|in|of|await|yield)$/.test(text.slice(0, j + 1));
 }
 
 /**
@@ -601,6 +605,14 @@ describe("enclosingCall", () => {
     expect(enclosingCall(commented, at(commented))).toBe("nsfwBlur");
     const re = "offeredPolicies(p, nsfwBlur(/)/, devMode()))";
     expect(enclosingCall(re, at(re))).toBe("nsfwBlur");
+    // `return /re/` and `.../re/` are regexes. The space keeps the keyword off the slash, and a `)` inside one
+    // must not make the nested call look like an argument of offeredPolicies.
+    const returned = "offeredPolicies(p, nsfwBlur(() => {\n  return /)/;\n}, devMode()))";
+    expect(enclosingCall(returned, at(returned))).toBe("nsfwBlur");
+    const spread = "offeredPolicies(p, nsfwBlur(.../)/, devMode()))";
+    expect(enclosingCall(spread, at(spread))).toBe("nsfwBlur");
+    const kept = "offeredPolicies(rows.filter((v) => { return /^\\d+(\\d+)*/.test(v); }), devMode())";
+    expect(enclosingCall(kept, at(kept))).toBe("offeredPolicies");
   });
 });
 
