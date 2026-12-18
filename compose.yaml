@@ -150,11 +150,12 @@ services:
       - ARGUS_PEER=lens
       - ARGUS_BACKEND=${ARGUS_BACKEND:-hybrid}
       # Backends a caption request may switch to (comma-separated; the default is
-      # always allowed). Unset = ARGUS_BACKEND alone, so no request loads a second
-      # model or sends an image to a hosted provider; set it empty to allow any
-      # registered backend. Lens images before per-request selection (lens#107)
-      # ignore it.
-      - ARGUS_ALLOWED_BACKENDS=${ARGUS_ALLOWED_BACKENDS-${ARGUS_BACKEND:-hybrid}}
+      # always allowed). Unset or empty = ARGUS_BACKEND alone, so no request loads
+      # a second model or sends an image to a hosted provider. An empty
+      # ARGUS_ALLOWED_BACKENDS= left over from an older .env used to allow every
+      # registered backend; `:-` treats that empty line as unset. List the backends
+      # to offer. Lens images before per-request selection (lens#107) ignore it.
+      - ARGUS_ALLOWED_BACKENDS=${ARGUS_ALLOWED_BACKENDS:-${ARGUS_BACKEND:-hybrid}}
       # Hosted caption backends (ARGUS_BACKEND=hf-inference | nvidia-nim | openai |
       # replicate); each sends the image to that provider. hf-inference and
       # nvidia-nim work with the published image. openai and replicate also need
@@ -276,12 +277,15 @@ services:
       # Harmless if the gallery profile isn't used; required when it is (unless
       # quarry published with --copy).
       - ${QUARRY_HOME:-./quarry}:/data/quarry:ro
-      - ${HF_CACHE_DIR:-${HOME}/.cache/huggingface}:/home/lens/.cache/huggingface
+      # ${HOME:-.} so a blank HOME (a service account, a systemd unit) does not
+      # bind-mount /.cache on the host root. Set HF_CACHE_DIR to keep the usual
+      # ~/.cache path. Curator's caches still use ${HOME} directly.
+      - ${HF_CACHE_DIR:-${HOME:-.}/.cache/huggingface}:/home/lens/.cache/huggingface
       # WD14 tagger weights. RW so a new WD14_MODEL_REPO can download into it.
-      - ${WD14_CACHE_DIR:-${HOME}/.cache/wd14_tagger}:/home/lens/.cache/wd14_tagger
+      - ${WD14_CACHE_DIR:-${HOME:-.}/.cache/wd14_tagger}:/home/lens/.cache/wd14_tagger
       # RAM++ photo-tagger checkpoint (~3 GB, downloaded on first use by
       # ARGUS_BACKEND=ram / hybrid:ram+...). Mounted so it survives recreation.
-      - ${RAM_CACHE_DIR:-${HOME}/.cache/ram_plus}:/home/lens/.cache/ram_plus
+      - ${RAM_CACHE_DIR:-${HOME:-.}/.cache/ram_plus}:/home/lens/.cache/ram_plus
     extra_hosts:
       # Reach an Ollama (or other OpenAI-compatible server) on the compose host.
       - "host.docker.internal:host-gateway"
@@ -503,12 +507,11 @@ services:
       # POST /run/stream name-resolves its `export` field under this root.
       ARGUS_PROOF_EXPORTS_DIR: /data/out
       # Dev mode (proof 0.3.0+) registers POST /purge… so /proof can delete runs.
-      # Follows DEVMODE like curator and darkroom; PROOF_DEVMODE=0 keeps it off.
-      # Proof's image allows every CORS origin (`serve --cors`, no origin list) and
-      # doesn't refuse cross-site writes yet, so with this on any site open in the
-      # operator's browser can purge it: PROOF_DEVMODE=0 on a browser that visits
-      # other sites (ADR 0015; audit pack-argus-studio-c2ed9c53bc).
-      ARGUS_PROOF_DEVMODE: ${PROOF_DEVMODE-${ARGUS_DEVMODE-${DEVMODE:-}}}
+      # Off unless PROOF_DEVMODE=1. It does not follow DEVMODE: proof's image allows
+      # every CORS origin (`serve --cors`, no origin list) and doesn't refuse
+      # cross-site writes yet, so with this on any site open in the operator's
+      # browser can purge it (ADR 0015).
+      ARGUS_PROOF_DEVMODE: ${PROOF_DEVMODE:-0}
       # Generation backend: a ComfyUI reachable FROM THE CONTAINER. The default
       # targets a ComfyUI on the compose host (see extra_hosts below).
       PROOF_BACKEND: ${PROOF_BACKEND:-comfyui}
@@ -762,7 +765,10 @@ services:
       # Mask's darkroom, curator and OCR peers: its own ARGUS_MASK_*_URL, else
       # the suite-wide names, which mask reads itself. Curator's portrait and
       # age checks need curator's token (mask 0.5, argus-cortex ADR-0012).
+      # Cortex will not send that token over plain http unless the host is listed,
+      # and curator is http://argus-curator:8101 on this network (as darkroom).
       ARGUS_CURATOR_API_TOKEN: ${ARGUS_CURATOR_API_TOKEN:-}
+      ARGUS_PLAIN_HTTP_KEY_HOSTS: argus-curator:8101,${ARGUS_PLAIN_HTTP_KEY_HOSTS:-}
       # GPU leases through argus-iris (mask 0.5 is on argus-cortex 0.20).
       ARGUS_GPU_BROKER_URL: ${ARGUS_GPU_BROKER_URL-}
       ARGUS_GPU_BROKER_TOKEN: ${ARGUS_GPU_BROKER_TOKEN-}

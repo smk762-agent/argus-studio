@@ -210,6 +210,15 @@ jobs:
             echo "Updated #$number."
           else
             gh pr create --base dev --head "$BRANCH" --title "chore(wire): sync wire schemas to dev HEAD" --body "$body"
+            number=$(gh pr list --head "$BRANCH" --base dev --state open --json number --jq '.[0].number // empty')
+          fi
+          # A later green sync used to leave the blocked issue open (the recordings job closes its own).
+          blocked="Wire schema sync blocked"
+          blocked_number=$(gh issue list --state open --search "\"$blocked\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$blocked_number" ]; then
+            gh issue close "$blocked_number" --reason completed \
+              --comment "The wire schemas synced and the checks passed ($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID). PR #$number."
+            echo "Closed #$blocked_number."
           fi
 
       - if: steps.compare.outputs.moved != '' && (steps.pull.outcome == 'failure' || steps.check.outcome == 'failure')
