@@ -4,6 +4,10 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ## [Unreleased]
 
+### Security
+
+- **Dev tooling clears its 13 Dependabot alerts.** vitest moves to 4.1.12, and the lockfile lifts vite, cross-spawn, minimatch, brace-expansion, semver, typescript-eslint and `@humanfs/node` to their patched releases inside the ranges already declared. Every alert was in a development dependency, so the image and the static demo never carried them; `npm audit` now reports none.
+
 ## [0.7.1] - 2026-12-17
 
 ### Fixed
