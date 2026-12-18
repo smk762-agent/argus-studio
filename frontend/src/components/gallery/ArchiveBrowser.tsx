@@ -92,7 +92,14 @@ function toQuery(f: Form): ArchiveQuery {
  * hands over the `slice.json` and the CLI command that lands it.
  */
 
-export function ArchiveBrowser({ onLanded }: { onLanded?: () => void }) {
+export function ArchiveBrowser({
+  onLanded,
+  selectionMax = SELECTION_MAX,
+}: {
+  onLanded?: () => void;
+  /** How many rows a selection may hold. The page uses {@link SELECTION_MAX}; tests pass a smaller cap. */
+  selectionMax?: number;
+}) {
   const [listing, setListing] = useState<ArchiveListing | null>(null);
   const [archive, setArchive] = useState<string>("");
   const [facets, setFacets] = useState<ArchiveFacets | null>(null);
@@ -238,11 +245,11 @@ export function ArchiveBrowser({ onLanded }: { onLanded?: () => void }) {
     setSelected((cur) => {
       const next = new Set(cur);
       if (next.has(id)) next.delete(id);
-      else if (next.size < SELECTION_MAX) next.add(id);
+      else if (next.size < selectionMax) next.add(id);
       return next;
     });
 
-  const atCap = selected.size >= SELECTION_MAX;
+  const atCap = selected.size >= selectionMax;
 
   if (!listing) {
     return error ? <ErrorBox message={error} /> : <p className="py-12 text-center text-sm text-muted">Loading archives…</p>;
@@ -390,7 +397,7 @@ export function ArchiveBrowser({ onLanded }: { onLanded?: () => void }) {
 
           {atCap ? (
             <p id={capNote} role="status" className="text-xs text-foreground">
-              Selection is full ({SELECTION_MAX.toLocaleString()}). Untick one to add another.
+              Selection is full ({selectionMax.toLocaleString()}). Untick one to add another.
             </p>
           ) : null}
 

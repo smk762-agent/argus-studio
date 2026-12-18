@@ -92,18 +92,19 @@ describe("ArchiveBrowser", () => {
   });
 
   it("says the selection is full and does not tick past the cap", async () => {
+    const cap = 3;
     searchArchive.mockImplementation(async (name: string, query: ArchiveQuery) => {
       searches.push({ name, query });
-      const items = Array.from({ length: 201 }, (_, i) => item(String(i)));
+      const items = Array.from({ length: cap + 1 }, (_, i) => item(String(i)));
       return { total: items.length, offset: 0, limit: items.length, items };
     });
-    render(<ArchiveBrowser />);
+    render(<ArchiveBrowser selectionMax={cap} />);
     const boxes = await screen.findAllByRole("checkbox", { name: /^select / });
-    expect(boxes.length).toBeGreaterThan(200);
-    for (let i = 0; i < 200; i += 1) fireEvent.click(boxes[i]);
+    expect(boxes).toHaveLength(cap + 1);
+    for (let i = 0; i < cap; i += 1) fireEvent.click(boxes[i]);
 
-    expect(screen.getByRole("status").textContent).toMatch(/Selection is full \(200\)/);
-    const next = screen.getByRole("checkbox", { name: "select 200" });
+    expect(screen.getByRole("status").textContent).toMatch(/Selection is full \(3\)/);
+    const next = screen.getByRole("checkbox", { name: "select 3" });
     expect(next.getAttribute("aria-disabled")).toBe("true");
     fireEvent.click(next);
     expect((next as HTMLInputElement).checked).toBe(false);
