@@ -2,8 +2,8 @@
   "cortex": {
     "repo": "smk762/argus-cortex",
     "branch": "dev",
-    "commit": "b1642185fc3235da597d8be7cd2009d7c72ffbfe",
-    "version": "0.22.1.dev30+gb164218",
+    "commit": "1d49a9c1d92828997cf4aa96b5dd57922ef17783",
+    "version": "0.22.1.dev34+g1d49a9c",
     "path": "taxonomy-schema.json",
     "sha256": "b3e710dd87e6bc07272e13302136b89f6b21b03422641629d8264a6646dfe630"
   },
@@ -24,9 +24,9 @@
   "proof": {
     "repo": "smk762/argus-proof",
     "branch": "dev",
-    "commit": "8b6f8a3038a99b3a25bec970f8cdd5f14c2b1eb8",
-    "version": "0.9.1.dev32+g8b6f8a3",
-    "sha256": "9c73627b7947c8992988d3ce38f0b81497ca50de9fd28c41e912564ddb51b34b"
+    "commit": "6ca06b7f763fdc0fc6d6d08793443faff92b8971",
+    "version": "0.9.1.dev98+g6ca06b7",
+    "sha256": "a30dece5a968e9c3337ad972ae737391f92a6339efd398d1db9c9ee816addc20"
   },
   "forge-parity": {
     "repo": "smk762/argus-forge",
