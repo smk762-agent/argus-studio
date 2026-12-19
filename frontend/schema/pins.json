@@ -14,6 +14,13 @@
     "version": "0.27.0",
     "sha256": "2a8977dc8e5de68f3f8eb2d54e1fb8defd3318ee3ede602d7aeae94469224b25"
   },
+  "darkroom": {
+    "repo": "smk762/argus-darkroom",
+    "branch": "dev",
+    "commit": "ff647f602ef4c7d78b7e4a1b40be6fee75dbb047",
+    "version": "0.5.1.dev8+gff647f6",
+    "sha256": "ef70afd811cbf300a8d6f9ff9c759b3b8e9a032c35e26ddb63d0292a74c84f53"
+  },
   "forge": {
     "repo": "smk762/argus-forge",
     "branch": "dev",

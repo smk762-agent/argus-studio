@@ -61,9 +61,25 @@ function dropPropertyTitles(node) {
   return out;
 }
 
+/**
+ * Pydantic writes a tuple as 2020-12 `prefixItems`, which the compiler doesn't
+ * read: it would type a `[float, float, float, float]` box as four `unknown`s.
+ * It does read the older spelling, an array of `items`.
+ */
+function tuplesAsItems(node) {
+  if (Array.isArray(node)) return node.map(tuplesAsItems);
+  if (node === null || typeof node !== "object") return node;
+  const out = Object.fromEntries(Object.entries(node).map(([key, value]) => [key, tuplesAsItems(value)]));
+  if (Array.isArray(out.prefixItems) && out.items === undefined) {
+    out.items = out.prefixItems;
+    delete out.prefixItems;
+  }
+  return out;
+}
+
 /** Every model in the file, by name: nothing roots them, so nothing else would reach them. */
 function rootedSchema(service, schema) {
-  const defs = dropPropertyTitles(schema.$defs);
+  const defs = tuplesAsItems(dropPropertyTitles(schema.$defs));
   for (const [name, def] of Object.entries(defs)) def.title = name;
   return {
     title: `${service}Wire`,
