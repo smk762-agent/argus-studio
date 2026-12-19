@@ -7,13 +7,14 @@ const publicDir = fileURLToPath(new URL("../../public", import.meta.url));
 const scan = JSON.parse(readFileSync(`${publicDir}/curator-sample/scan.json`, "utf8")) as {
   total: number;
   results: { rel_path: string }[];
+  face_clusters?: { representative_rel_path: string }[];
 };
 
 describe("sampleThumb", () => {
   it("maps a scanned path to its bundled WebP and size", () => {
-    expect(sampleThumb("skier/01.jpg")).toEqual({
-      src: "/curator-sample/thumbs/skier/01.webp",
-      width: 259,
+    expect(sampleThumb("synthetic/personA/A_cafe.jpg")).toEqual({
+      src: "/curator-sample/thumbs/synthetic/personA/A_cafe.webp",
+      width: 263,
       height: 384,
     });
   });
@@ -21,6 +22,15 @@ describe("sampleThumb", () => {
   it("returns null for a path outside the sample", () => {
     expect(sampleThumb("elsewhere/x.jpg")).toBeNull();
     expect(sampleThumb("constructor")).toBeNull();
+  });
+
+  it("ships no photograph of a real athlete", () => {
+    for (const row of scan.results) {
+      expect(row.rel_path.startsWith("synthetic/"), row.rel_path).toBe(true);
+    }
+    for (const cluster of scan.face_clusters ?? []) {
+      expect(cluster.representative_rel_path.startsWith("synthetic/")).toBe(true);
+    }
   });
 
   it("has a bundled thumbnail for every image in the recorded scan", () => {
