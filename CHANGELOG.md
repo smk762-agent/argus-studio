@@ -10,7 +10,16 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 
 ### Changed
 
+- **The darkroom record's types are generated from darkroom's own schema**, like curator's, forge's and proof's, instead of copied by hand. `frontend/schema/pins.json` pins darkroom's `dev`, the daily wire job follows it, and a change to the record that the studio doesn't fit fails its typecheck. Health, policies, models, requests, pre-flight and the stream's events stay hand-written, because darkroom's schema doesn't cover them.
 - **The cortex and proof wire pins move to `dev` HEAD** (#374). Proof's report gains `leak`, its training-face leak check (how close each output face comes to a real person in the training set), and its gate gains `max_leak`. Studio's report type accepts `leak` but doesn't show it yet; reports from proof 0.9.0 and older don't carry it.
+
+### Removed
+
+- **The darkroom shield no longer has a "Cascade fast pass" line.** It read `fast_verdict` and `fast_rule`, which darkroom has no field for, so it never showed.
+
+### Fixed
+
+- **A darkroom pre-flight warning with no named rule says so.** Darkroom sends a null rule when SingGuard calls a prompt unsafe without naming one, and the page showed "Rule fired under" with nothing between.
 
 ### Security
 
