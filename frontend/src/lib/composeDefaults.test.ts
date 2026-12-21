@@ -86,7 +86,7 @@ describe("handoff defaults", () => {
     const yml = read(".github/workflows/branch-rules.yml");
     expect(yml).toMatch(/name: Branch rules/);
     expect(yml).toContain(
-      "uses: smk762/argus-ci/.github/workflows/branch-rules.yml@7e75c0a334a5f1d3daafe35771ddaf3b6887d960 # v1.3.0",
+      "uses: smk762/argus-ci/.github/workflows/branch-rules.yml@02cc7ae59c58c1136a4e460f4baca9957fd49ff2 # v1.4.0",
     );
   });
 });
