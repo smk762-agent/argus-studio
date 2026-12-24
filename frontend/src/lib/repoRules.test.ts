@@ -393,15 +393,20 @@ describe("repo rules", () => {
     expect(pasted).toEqual([]);
   });
 
-  it.skipIf(!hasRepo)("a tag deploys to production only after CI passed on its commit", () => {
+  it.skipIf(!hasRepo)("a tag or a manual run deploys only after CI passed on its commit", () => {
     // A v* tag is pushed by hand and pages-deploy sends it straight to production, so the deploy job checks
-    // ci.yml's runs for the tagged commit before it checks anything out (audit pack 26883b950b).
+    // ci.yml's runs for the commit before it checks anything out (audit pack 26883b950b). A manual run deploys any
+    // branch's head, so it takes the same check (audit pack-argus-studio-e00be71486): only a workflow_run, which
+    // starts from a passed CI run, goes without.
     const deploy = code(read(join(repo, ".github/workflows/deploy-demo.yml")));
     const gate = deploy.indexOf("actions/workflows/ci.yml/runs?head_sha=$SHA");
     expect(gate).toBeGreaterThan(-1);
     expect(deploy.slice(deploy.lastIndexOf("- name:", gate), gate)).toMatch(
-      /if:[^\n]*startsWith\(github\.ref, 'refs\/tags\/'\)[\s\S]*SHA: \$\{\{ github\.sha \}\}/,
+      /if: steps\.plan\.outputs\.go == 'true' && github\.event_name != 'workflow_run'\n[\s\S]*SHA: \$\{\{ github\.sha \}\}/,
     );
+    // A tag still needs the push run CI makes for the merge on main, not a pull request's.
+    expect(deploy).toContain("RUNS: ${{ startsWith(github.ref, 'refs/tags/') && '&event=push' || '' }}");
+    expect(deploy.slice(gate, deploy.indexOf("\n", gate))).toContain("head_sha=$SHA$RUNS\"");
     expect(gate).toBeLessThan(deploy.indexOf("actions/checkout@"));
     // Before the checkout the job's default working directory (frontend) doesn't exist, and a step that inherits it
     // can't start: the v0.7.0 tag's deploy failed that way. The gate, and any other run step before the checkout,
@@ -411,6 +416,15 @@ describe("repo rules", () => {
     expect(runSteps.length).toBeGreaterThan(0);
     for (const step of runSteps) expect(step).toMatch(/^\s*working-directory: \.\s*$/m);
     expect(deploy).toMatch(/^\s*actions: read\b/m);
+  });
+
+  it.skipIf(!hasRepo)("every release tag deploys in one concurrency group", () => {
+    // Keyed on the ref, two tags ran side by side and the older could upload last (audit pack-argus-studio-2f31e98850).
+    const deploy = code(read(join(repo, ".github/workflows/deploy-demo.yml")));
+    expect(deploy).toMatch(
+      /^\s*group: pages-\$\{\{ startsWith\(github\.ref, 'refs\/tags\/'\) && 'production' \|\| github\.ref \}\}$/m,
+    );
+    expect(deploy).toMatch(/^\s*cancel-in-progress: false$/m);
   });
 
   it.skipIf(!hasRepo)("no workflow layers compose.train.yaml", () => {
