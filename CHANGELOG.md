@@ -14,6 +14,8 @@ All notable changes to argus-studio are recorded here. The format follows [Keep 
 - **The darkroom record's types are generated from darkroom's own schema**, like curator's, forge's and proof's, instead of copied by hand. `frontend/schema/pins.json` pins darkroom's `dev`, the daily wire job follows it, and a change to the record that the studio doesn't fit fails its typecheck. Health, policies, models, requests, pre-flight and the stream's events stay hand-written, because darkroom's schema doesn't cover them.
 - **The cortex and proof wire pins move to `dev` HEAD** (#374). Proof's report gains `leak`, its training-face leak check (how close each output face comes to a real person in the training set), and its gate gains `max_leak`. Studio's report type accepts `leak` but doesn't show it yet; reports from proof 0.9.0 and older don't carry it.
 
+- **The demo deploys only commits CI passed on, however the deploy starts.** A manual run of `deploy-demo.yml` skipped the check a release tag gets. Release tags also deploy one at a time, so an older one can't finish after a newer one.
+
 ### Removed
 
 - **The darkroom shield no longer has a "Cascade fast pass" line.** It read `fast_verdict` and `fast_rule`, which darkroom has no field for, so it never showed.
