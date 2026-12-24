@@ -12,6 +12,7 @@
     "branch": "dev",
     "commit": "f6e96c088287f066b2ded144cc7d5c8b6651ae90",
     "version": "0.27.0",
+    "path": "schema/curator-wire.schema.json",
     "sha256": "2a8977dc8e5de68f3f8eb2d54e1fb8defd3318ee3ede602d7aeae94469224b25"
   },
   "darkroom": {
@@ -19,6 +20,7 @@
     "branch": "dev",
     "commit": "ff647f602ef4c7d78b7e4a1b40be6fee75dbb047",
     "version": "0.5.1.dev8+gff647f6",
+    "path": "schema/darkroom-wire.schema.json",
     "sha256": "ef70afd811cbf300a8d6f9ff9c759b3b8e9a032c35e26ddb63d0292a74c84f53"
   },
   "forge": {
@@ -26,6 +28,7 @@
     "branch": "dev",
     "commit": "879fd43cc295b77bab36682505da2b1d6715555a",
     "version": "0.3.1.dev92+g879fd43",
+    "path": "schema/forge-wire.schema.json",
     "sha256": "d83bc8063ce4b581d8fc7cebadbfd70afd369331c2a06396e45eb0566af59d2e"
   },
   "proof": {
@@ -33,6 +36,7 @@
     "branch": "dev",
     "commit": "192b78f4aaafc62865482703207cb7939bfb6719",
     "version": "0.9.1.dev112+g192b78f",
+    "path": "schema/proof-wire.schema.json",
     "sha256": "a30dece5a968e9c3337ad972ae737391f92a6339efd398d1db9c9ee816addc20"
   },
   "forge-parity": {
