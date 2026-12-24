@@ -47,12 +47,6 @@
    "path": "AGENTS.md",
    "text": "<!-- ai-audit:agent-packs:start -->",
    "count": 1
-  },
-  {
-   "rule": "subprocess-timeout",
-   "path": "scripts/bundle_atlas_demo.py",
-   "text": "subprocess.run(",
-   "count": 1
   }
  ]
 }
